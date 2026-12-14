@@ -1,0 +1,383 @@
+// MIT License
+//
+// Copyright (c) 2027 Cabbagelang Studio
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+package cbg_algorithms;
+
+import "Algorithms";
+
+class BigInt() {
+
+    private static long BASE = 1000000000l;
+    private static int DIGITS = 9;
+
+    private Array limbs;
+
+    private int sign;
+
+    void __init__(long value = 0l) {
+        self.limbs = Array.Array();
+        self.sign = 0;
+        if (value == 0l) return;
+        self.sign = 1;
+        if (value < 0l) self.sign = -1;
+        long rest = value;
+        while (rest != 0l) {
+            long limb = rest % BigInt.BASE;
+            if (limb < 0l) limb = 0l - limb;
+            self.limbs.push_back(limb);
+            rest = rest / BigInt.BASE;
+        }
+    }
+
+    static BigInt of(long value) {
+        return new BigInt(value);
+    }
+
+    static BigInt parse(String text) {
+        if (text == null) throw new NullPointerException("BigInt.parse: the text is null");
+        if (text.size() == 0) throw new ArgumentException("BigInt.parse: the text is empty");
+        int start = 0;
+        int wantedSign = 1;
+        if (text[0] == '-') {
+            wantedSign = -1;
+            start = 1;
+        } else if (text[0] == '+') {
+            start = 1;
+        }
+        if (start == text.size())
+            throw new ArgumentException("BigInt.parse: there is no digit after the sign");
+        BigInt result = new BigInt();
+        int end = text.size();
+        while (end > start) {
+            long limb = 0l;
+            long place = 1l;
+            int at = end - 1;
+            while (at >= start && at >= end - BigInt.DIGITS) {
+                int digit = (int)text[at] - (int)'0';
+                if (digit < 0 || digit > 9)
+                    throw new ArgumentException("BigInt.parse: a character is not a decimal digit");
+                limb = limb + digit * place;
+                place = place * 10l;
+                at = at - 1;
+            }
+            result.limbs.push_back(limb);
+            end = at + 1;
+        }
+        result.sign = wantedSign;
+        result.trim();
+        return result;
+    }
+
+    String toString() {
+        if (self.sign == 0) return "0";
+        String text = "";
+        if (self.sign < 0) text = "-";
+        int top = self.limbs.size() - 1;
+        long highest = (long)self.limbs[top];
+        text += (String)highest;
+        int at = top - 1;
+        while (at >= 0) {
+            text += BigInt.padded((long)self.limbs[at]);
+            at = at - 1;
+        }
+        return text;
+    }
+
+    int signum() {
+        return self.sign;
+    }
+
+    bool isZero() {
+        return self.sign == 0;
+    }
+
+    BigInt add(BigInt other) {
+        if (other == null) throw new NullPointerException("BigInt.add: the other value is null");
+        if (self.sign == 0) return other.copy();
+        if (other.sign == 0) return self.copy();
+        if (self.sign == other.sign)
+            return BigInt.fromLimbs(BigInt.addMagnitude(self.limbs, other.limbs), self.sign);
+        int order = BigInt.compareMagnitude(self.limbs, other.limbs);
+        if (order == 0) return new BigInt(0l);
+        if (order > 0)
+            return BigInt.fromLimbs(BigInt.subtractMagnitude(self.limbs, other.limbs), self.sign);
+        return BigInt.fromLimbs(BigInt.subtractMagnitude(other.limbs, self.limbs), other.sign);
+    }
+
+    BigInt subtract(BigInt other) {
+        if (other == null)
+            throw new NullPointerException("BigInt.subtract: the other value is null");
+        return self.add(other.negate());
+    }
+
+    BigInt multiply(BigInt other) {
+        if (other == null)
+            throw new NullPointerException("BigInt.multiply: the other value is null");
+        if (self.sign == 0 || other.sign == 0) return new BigInt(0l);
+        int places = self.limbs.size() + other.limbs.size();
+        Array product = Array.Array();
+        int at = 0;
+        while (at < places) {
+            product.push_back(0l);
+            at = at + 1;
+        }
+        int left = 0;
+        while (left < self.limbs.size()) {
+            long factor = (long)self.limbs[left];
+            long carry = 0l;
+            int right = 0;
+            while (right < other.limbs.size()) {
+                int place = left + right;
+                long sum = (long)product[place] + factor * (long)other.limbs[right] + carry;
+                carry = sum / BigInt.BASE;
+                product[place] = sum % BigInt.BASE;
+                right = right + 1;
+            }
+            int last = left + other.limbs.size();
+            product[last] = (long)product[last] + carry;
+            left = left + 1;
+        }
+        return BigInt.fromLimbs(product, self.sign * other.sign);
+    }
+
+    BigInt multiplyBy(long factor) {
+        return self.multiply(new BigInt(factor));
+    }
+
+    BigInt negate() {
+        BigInt result = self.copy();
+        result.sign = 0 - result.sign;
+        return result;
+    }
+
+    BigInt abs() {
+        BigInt result = self.copy();
+        if (result.sign < 0) result.sign = 1;
+        return result;
+    }
+
+    int compareTo(BigInt other) {
+        if (other == null)
+            throw new NullPointerException("BigInt.compareTo: the other value is null");
+        if (self.sign != other.sign) {
+            if (self.sign < other.sign) return -1;
+            return 1;
+        }
+        if (self.sign == 0) return 0;
+        int order = BigInt.compareMagnitude(self.limbs, other.limbs);
+        if (self.sign > 0) return order;
+        return 0 - order;
+    }
+
+    long toLong() {
+        if (self.sign == 0) return 0l;
+        int size = self.limbs.size();
+        if (size > 3)
+            throw new RangeException("BigInt.toLong: the value does not fit a long");
+        long high = 0l;
+        if (size == 3) high = (long)self.limbs[2];
+
+        if (high > 9l)
+            throw new RangeException("BigInt.toLong: the value does not fit a long");
+        long magnitude = (long)self.limbs[0];
+        if (size >= 2) magnitude = magnitude + (long)self.limbs[1] * BigInt.BASE;
+        if (size == 3) magnitude = magnitude + high * BigInt.BASE * BigInt.BASE;
+        if (self.sign > 0) {
+            if (magnitude < 0l)
+                throw new RangeException("BigInt.toLong: the value does not fit a long");
+            return magnitude;
+        }
+
+        if (magnitude < 0l) {
+            if (magnitude != 0l - 9223372036854775807l - 1l)
+                throw new RangeException("BigInt.toLong: the value does not fit a long");
+            return magnitude;
+        }
+        return 0l - magnitude;
+    }
+
+    BigInt operator+(BigInt other) {
+        return self.add(other);
+    }
+
+    BigInt operator-(BigInt other, int flag) {
+        if (flag == 0) return self.subtract(other);
+        return other.subtract(self);
+    }
+
+    BigInt operator*(BigInt other) {
+        return self.multiply(other);
+    }
+
+    bool operator==(BigInt other) {
+        if (other == null) return false;
+        return self.compareTo(other) == 0;
+    }
+
+    bool operator!=(BigInt other) {
+        return !(self == other);
+    }
+
+    bool operator<(BigInt other, int flag) {
+        if (flag == 0) return self.compareTo(other) < 0;
+        return other.compareTo(self) < 0;
+    }
+
+    bool operator<=(BigInt other, int flag) {
+        if (flag == 0) return self.compareTo(other) <= 0;
+        return other.compareTo(self) <= 0;
+    }
+
+    bool operator>(BigInt other, int flag) {
+        if (flag == 0) return self.compareTo(other) > 0;
+        return other.compareTo(self) > 0;
+    }
+
+    bool operator>=(BigInt other, int flag) {
+        if (flag == 0) return self.compareTo(other) >= 0;
+        return other.compareTo(self) >= 0;
+    }
+
+    BigInt operator=(BigInt other) {
+        BigInt target = new BigInt();
+        if (other == null) return target;
+        target.adopt(other);
+        return target;
+    }
+
+    BigInt operator+=(BigInt other) {
+        if (self == null) throw new NullPointerException("BigInt.+=: the target is null");
+        self.adopt(self.add(other));
+        return self;
+    }
+
+    BigInt operator-=(BigInt other) {
+        if (self == null) throw new NullPointerException("BigInt.-=: the target is null");
+        self.adopt(self.subtract(other));
+        return self;
+    }
+
+    BigInt operator*=(BigInt other) {
+        if (self == null) throw new NullPointerException("BigInt.*=: the target is null");
+        self.adopt(self.multiply(other));
+        return self;
+    }
+
+    private BigInt copy() {
+        return BigInt.fromLimbs(self.snapshot(), self.sign);
+    }
+
+    private Array snapshot() {
+        Array copied = Array.Array();
+        int at = 0;
+        while (at < self.limbs.size()) {
+            copied.push_back((long)self.limbs[at]);
+            at = at + 1;
+        }
+        return copied;
+    }
+
+    private void adopt(BigInt value) {
+        self.limbs = value.snapshot();
+        self.sign = value.sign;
+    }
+
+    private void trim() {
+        BigInt.trimArray(self.limbs);
+        if (self.limbs.size() == 0) self.sign = 0;
+    }
+
+    private static void trimArray(Array limbs) {
+        while (limbs.size() > 0 && (long)limbs[limbs.size() - 1] == 0l) limbs.pop_back();
+    }
+
+    private static BigInt fromLimbs(Array limbs, int wantedSign) {
+        BigInt result = new BigInt();
+        result.limbs = limbs;
+        result.sign = wantedSign;
+        result.trim();
+        return result;
+    }
+
+    private static String padded(long value) {
+        String digits = (String)value;
+        String result = "";
+        int missing = BigInt.DIGITS - digits.size();
+        while (missing > 0) {
+            result += "0";
+            missing = missing - 1;
+        }
+        return result + digits;
+    }
+
+    private static Array addMagnitude(Array left, Array right) {
+        Array result = Array.Array();
+        long carry = 0l;
+        int at = 0;
+        while (at < left.size() || at < right.size() || carry != 0l) {
+            long sum = carry;
+            if (at < left.size()) sum = sum + (long)left[at];
+            if (at < right.size()) sum = sum + (long)right[at];
+            carry = sum / BigInt.BASE;
+            result.push_back(sum % BigInt.BASE);
+            at = at + 1;
+        }
+        return result;
+    }
+
+    private static Array subtractMagnitude(Array left, Array right) {
+        Array result = Array.Array();
+        long borrow = 0l;
+        int at = 0;
+        while (at < left.size()) {
+            long difference = (long)left[at] - borrow;
+            if (at < right.size()) difference = difference - (long)right[at];
+            borrow = 0l;
+            if (difference < 0l) {
+                difference = difference + BigInt.BASE;
+                borrow = 1l;
+            }
+            result.push_back(difference);
+            at = at + 1;
+        }
+        BigInt.trimArray(result);
+        return result;
+    }
+
+    private static int compareMagnitude(Array left, Array right) {
+        if (left.size() != right.size()) {
+            if (left.size() < right.size()) return -1;
+            return 1;
+        }
+        int at = left.size() - 1;
+        while (at >= 0) {
+            long one = (long)left[at];
+            long two = (long)right[at];
+            if (one != two) {
+                if (one < two) return -1;
+                return 1;
+            }
+            at = at - 1;
+        }
+        return 0;
+    }
+}

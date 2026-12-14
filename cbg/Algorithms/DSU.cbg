@@ -1,0 +1,123 @@
+// MIT License
+//
+// Copyright (c) 2027 Cabbagelang Studio
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+package cbg_algorithms;
+
+class DSU() {
+
+    private Array parent;
+
+    private Array sizes;
+    private int count;
+    private int setCount;
+
+    void __init__(int size = 0) {
+        if (size < 0)
+            throw new RangeException("DSU: a size cannot be negative");
+        self.count = size;
+        self.setCount = size;
+        self.parent = Array.Array();
+        self.sizes = Array.Array();
+        int at = 0;
+        while (at < size) {
+            self.parent.push_back(at);
+            self.sizes.push_back(1);
+            at = at + 1;
+        }
+    }
+
+    int size() {
+        return self.count;
+    }
+
+    int sets() {
+        return self.setCount;
+    }
+
+    int add() {
+        int index = self.count;
+        self.parent.push_back(index);
+        self.sizes.push_back(1);
+        self.count = self.count + 1;
+        self.setCount = self.setCount + 1;
+        return index;
+    }
+
+    int find(int index) {
+        if (index < 0 || index >= self.count)
+            throw new RangeException("DSU.find: the index is outside the forest");
+        int root = index;
+        while ((int)self.parent[root] != root) root = (int)self.parent[root];
+        int at = index;
+        while (at != root) {
+            int next = (int)self.parent[at];
+            self.parent[at] = root;
+            at = next;
+        }
+        return root;
+    }
+
+    bool same(int left, int right) {
+        return self.find(left) == self.find(right);
+    }
+
+    int sizeOf(int index) {
+        return (int)self.sizes[self.find(index)];
+    }
+
+    bool unite(int left, int right) {
+        int first = self.find(left);
+        int second = self.find(right);
+        if (first == second) return false;
+        if ((int)self.sizes[first] < (int)self.sizes[second]) {
+            int held = first;
+            first = second;
+            second = held;
+        }
+        self.parent[second] = first;
+        self.sizes[first] = (int)self.sizes[first] + (int)self.sizes[second];
+        self.sizes[second] = 0;
+        self.setCount = self.setCount - 1;
+        return true;
+    }
+
+    Array elementsOf(int index) {
+        int root = self.find(index);
+        Array result = Array.Array();
+        int at = 0;
+        while (at < self.count) {
+            if (self.find(at) == root) result.push_back(at);
+            at = at + 1;
+        }
+        return result;
+    }
+
+    void reset() {
+        int at = 0;
+        while (at < self.count) {
+            self.parent[at] = at;
+            self.sizes[at] = 1;
+            at = at + 1;
+        }
+        self.setCount = self.count;
+    }
+}

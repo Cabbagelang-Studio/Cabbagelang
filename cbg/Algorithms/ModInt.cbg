@@ -1,0 +1,216 @@
+// MIT License
+//
+// Copyright (c) 2027 Cabbagelang Studio
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+package cbg_algorithms;
+
+import "Algorithms";
+
+class ModInt() {
+
+    static long MAX_MODULUS = 3037000499l;
+
+    private long residue;
+
+    private long mod;
+
+    void __init__(long value = 0l, long modulus = 1000000007l) {
+        if (modulus < 2l)
+            throw new RangeException("ModInt: a modulus has to be at least 2");
+        if (modulus > ModInt.MAX_MODULUS)
+            throw new RangeException("ModInt: a modulus above 3037000499 would overflow a residue product");
+        self.mod = modulus;
+        long rest = value % modulus;
+        if (rest < 0l) rest = rest + modulus;
+        self.residue = rest;
+    }
+
+    long value() {
+        return self.residue;
+    }
+
+    long modulus() {
+        return self.mod;
+    }
+
+    static ModInt of(long value, long modulus = 1000000007l) {
+        return new ModInt(value, modulus);
+    }
+
+    ModInt add(ModInt other) {
+        self.requireSameModulus(other);
+        ModInt result = new ModInt(0l, self.mod);
+        long sum = self.residue + other.residue;
+        if (sum >= self.mod) sum = sum - self.mod;
+        result.residue = sum;
+        return result;
+    }
+
+    ModInt subtract(ModInt other) {
+        self.requireSameModulus(other);
+        ModInt result = new ModInt(0l, self.mod);
+        long difference = self.residue - other.residue;
+        if (difference < 0l) difference = difference + self.mod;
+        result.residue = difference;
+        return result;
+    }
+
+    ModInt multiply(ModInt other) {
+        self.requireSameModulus(other);
+        ModInt result = new ModInt(0l, self.mod);
+        result.residue = (self.residue * other.residue) % self.mod;
+        return result;
+    }
+
+    ModInt negate() {
+        ModInt result = new ModInt(0l, self.mod);
+        if (self.residue != 0l) result.residue = self.mod - self.residue;
+        return result;
+    }
+
+    ModInt pow(long exponent) {
+        if (exponent < 0l)
+            throw new ArgumentException("ModInt.pow: the exponent cannot be negative; use inverse");
+        ModInt result = new ModInt(1l, self.mod);
+        ModInt base = self;
+        long rest = exponent;
+        while (rest > 0l) {
+            if (rest % 2l == 1l) result = result.multiply(base);
+            base = base.multiply(base);
+            rest = rest / 2l;
+        }
+        return result;
+    }
+
+    ModInt inverse() {
+        ModInt result = new ModInt(0l, self.mod);
+        long previous = self.mod;
+        long current = self.residue;
+        long previousCoefficient = 0l;
+        long coefficient = 1l;
+        while (current != 0l) {
+            long quotient = previous / current;
+            long next = previous - quotient * current;
+            previous = current;
+            current = next;
+            long nextCoefficient = previousCoefficient - quotient * coefficient;
+            previousCoefficient = coefficient;
+            coefficient = nextCoefficient;
+        }
+        if (previous != 1l)
+            throw new ArgumentException("ModInt.inverse: the value and the modulus are not coprime");
+        long answer = previousCoefficient % self.mod;
+        if (answer < 0l) answer = answer + self.mod;
+        result.residue = answer;
+        return result;
+    }
+
+    int compareTo(ModInt other) {
+        self.requireSameModulus(other);
+        if (self.residue < other.residue) return -1;
+        if (self.residue > other.residue) return 1;
+        return 0;
+    }
+
+    String toString() {
+        return (String)self.residue;
+    }
+
+    ModInt operator+(ModInt other) {
+        return self.add(other);
+    }
+
+    ModInt operator-(ModInt other, int flag) {
+        if (flag == 0) return self.subtract(other);
+        return other.subtract(self);
+    }
+
+    ModInt operator*(ModInt other) {
+        return self.multiply(other);
+    }
+
+    bool operator==(ModInt other) {
+        if (other == null) return false;
+        return self.mod == other.mod && self.residue == other.residue;
+    }
+
+    bool operator!=(ModInt other) {
+        return !(self == other);
+    }
+
+    bool operator<(ModInt other, int flag) {
+        if (flag == 0) return self.compareTo(other) < 0;
+        return other.compareTo(self) < 0;
+    }
+
+    bool operator<=(ModInt other, int flag) {
+        if (flag == 0) return self.compareTo(other) <= 0;
+        return other.compareTo(self) <= 0;
+    }
+
+    bool operator>(ModInt other, int flag) {
+        if (flag == 0) return self.compareTo(other) > 0;
+        return other.compareTo(self) > 0;
+    }
+
+    bool operator>=(ModInt other, int flag) {
+        if (flag == 0) return self.compareTo(other) >= 0;
+        return other.compareTo(self) >= 0;
+    }
+
+    ModInt operator=(ModInt other) {
+        ModInt target = new ModInt(0l);
+        if (other == null) return target;
+        target.mod = other.mod;
+        target.residue = other.residue;
+        return target;
+    }
+
+    ModInt operator+=(ModInt other) {
+        if (self == null) throw new NullPointerException("ModInt.+=: the target is null");
+        self.adopt(self.add(other));
+        return self;
+    }
+
+    ModInt operator-=(ModInt other) {
+        if (self == null) throw new NullPointerException("ModInt.-=: the target is null");
+        self.adopt(self.subtract(other));
+        return self;
+    }
+
+    ModInt operator*=(ModInt other) {
+        if (self == null) throw new NullPointerException("ModInt.*=: the target is null");
+        self.adopt(self.multiply(other));
+        return self;
+    }
+
+    private void adopt(ModInt value) {
+        self.residue = value.residue;
+        self.mod = value.mod;
+    }
+
+    private void requireSameModulus(ModInt other) {
+        if (other == null)
+            throw new NullPointerException("ModInt: the other value is null");
+        if (other.mod != self.mod)
+            throw new ArgumentException("ModInt: the two values have different moduli");
+    }
+}

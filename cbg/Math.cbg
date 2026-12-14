@@ -1,0 +1,681 @@
+// MIT License
+//
+// Copyright (c) 2027 Cabbagelang Studio
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+package cbg;
+
+class Math() {
+    static double Pi = 3.141592653589793;
+    static double E = 2.718281828459045;
+    static double Tau = 6.283185307179586;
+
+    static double TauHi = 6.283185307179586;
+    static double TauLo = 2.4492935982947064e-16;
+    static double infinity = 1.0 / 0.0;
+    static double nan = 0.0 / 0.0;
+
+    static double ln2Hi = 0.6931471804855391;
+    static double ln2Lo = 7.440617110012397e-11;
+    static double log2e = 1.4426950408889634;
+    static double log10e = 0.4342944819032518;
+    static double piOver2Hi = 1.5707963267341256;
+    static double piOver2Lo = 6.077100506506192e-11;
+    static double piOver4Hi = 0.7853981633670628;
+    static double piOver4Lo = 3.038550253253096e-11;
+
+    static double abs(double x) {
+
+        if (x == 0.0) return 0.0;
+        return x < 0.0 ? -x : x;
+    }
+    static double min(double a, double b) {
+        return a < b ? a : b;
+    }
+    static double max(double a, double b) {
+        return a > b ? a : b;
+    }
+    static double clamp(double x, double minV, double maxV) {
+        return Math.max(Math.min(x, maxV), minV);
+    }
+    static long gcd(long x, long y) {
+
+        long a = x;
+        long b = y;
+        while (b != 0) {
+            long r = a % b;
+            a = b;
+            b = r;
+        }
+
+        if (a == -9223372036854775807l - 1l) return a;
+        if (a < 0) return 0 - a;
+        return a;
+    }
+
+    static double trunc(double x) {
+
+        if (x == 0.0) return x;
+        if (x != x) return x;
+        if (x - x != 0.0) return x;
+        if (x >= 9223372036854775808.0) return x;
+        if (x <= -9223372036854775808.0) return x;
+        double t = (double)(long)x;
+
+        if (t == 0.0 && x < 0.0) return -0.0;
+        return t;
+    }
+    static double floor(double x) {
+
+        if (x == 0.0) return x;
+        double t = Math.trunc(x);
+        if (t > x) t = t - 1.0;
+        return t;
+    }
+    static double ceil(double x) {
+        if (x == 0.0) return x;
+        double t = Math.trunc(x);
+        if (t < x) t = t + 1.0;
+        return t;
+    }
+    static double round(double x) {
+
+        double t = Math.trunc(x);
+        double fraction = x - t;
+        if (fraction >= 0.5) t = t + 1.0;
+        else if (fraction <= -0.5) t = t - 1.0;
+        return t;
+    }
+
+    static double sqrt(double x) {
+        if (x != x) return x;
+
+        if (x == 0.0) return x;
+        if (x < 0.0) return Math.nan;
+        if (x - x != 0.0) return x;
+        double a = x;
+        long k = 0l;
+
+        while (a >= 4294967296.0) {
+            a = a / 4294967296.0;
+            k = k + 16l;
+        }
+        while (a >= 4.0) {
+            a = a / 4.0;
+            k = k + 1l;
+        }
+        while (a < 2.3283064365386963e-10) {
+            a = a * 4294967296.0;
+            k = k - 16l;
+        }
+        while (a < 1.0) {
+            a = a * 4.0;
+            k = k - 1l;
+        }
+        double y = 0.5 * a + 0.5;
+        y = 0.5 * (y + a / y);
+        y = 0.5 * (y + a / y);
+        y = 0.5 * (y + a / y);
+        y = 0.5 * (y + a / y);
+        y = 0.5 * (y + a / y);
+        y = 0.5 * (y + a / y);
+        return y * Math.pow2(k);
+    }
+
+    static double cbrt(double x) {
+        if (x != x) return x;
+        if (x == 0.0) return x;
+        if (x - x != 0.0) return x;
+        double a = x;
+        int negative = 0;
+        if (a < 0.0) {
+            a = -a;
+            negative = 1;
+        }
+        long k = 0l;
+
+        while (a >= 9223372036854775808.0) {
+            a = a / 9223372036854775808.0;
+            k = k + 21l;
+        }
+        while (a >= 8.0) {
+            a = a / 8.0;
+            k = k + 1l;
+        }
+        while (a < 1.0842021724855044e-19) {
+            a = a * 9223372036854775808.0;
+            k = k - 21l;
+        }
+        while (a < 1.0) {
+            a = a * 8.0;
+            k = k - 1l;
+        }
+        double y = 1.0;
+        if (a < 2.0) y = 1.0 + 0.26 * (a - 1.0);
+        else if (a < 4.0) y = 1.26 + 0.33 * (a - 2.0);
+        else y = 1.59 + 0.14 * (a - 4.0);
+        y = (2.0 * y + a / (y * y)) / 3.0;
+        y = (2.0 * y + a / (y * y)) / 3.0;
+        y = (2.0 * y + a / (y * y)) / 3.0;
+        y = (2.0 * y + a / (y * y)) / 3.0;
+        y = (2.0 * y + a / (y * y)) / 3.0;
+        y = (2.0 * y + a / (y * y)) / 3.0;
+        y = y * Math.pow2(k);
+        if (negative == 1) return -y;
+        return y;
+    }
+
+    static double pow(double x, double y) {
+        if (y == 0.0) return 1.0;
+        if (x == 1.0) return 1.0;
+        if (x != x) return Math.nan;
+        if (y != y) return Math.nan;
+        if (y == Math.infinity || y == -Math.infinity) {
+            double m = x;
+            if (m < 0.0) m = -m;
+            if (m == 1.0) return 1.0;
+            if (m > 1.0) {
+                if (y > 0.0) return Math.infinity;
+                return 0.0;
+            }
+            if (y > 0.0) return 0.0;
+            return Math.infinity;
+        }
+        if (x == 0.0) {
+            int negativeZero = 0;
+            if (1.0 / x < 0.0) negativeZero = 1;
+            if (y != Math.trunc(y)) negativeZero = 0;
+            else {
+                double half = y * 0.5;
+                if (half == Math.trunc(half)) negativeZero = 0;
+            }
+            double r = 0.0;
+            if (y < 0.0) r = Math.infinity;
+            if (negativeZero == 1) return -r;
+            return r;
+        }
+        double a = x;
+        int negativeBase = 0;
+        int odd = 0;
+        if (a < 0.0) {
+            a = -a;
+            negativeBase = 1;
+        }
+        if (x == -Math.infinity) {
+            double r = 0.0;
+            if (y > 0.0) r = Math.infinity;
+            if (y == Math.trunc(y)) {
+                double half = y * 0.5;
+                if (half != Math.trunc(half)) return -r;
+            }
+            return r;
+        }
+        if (negativeBase == 1) {
+
+            if (y != Math.trunc(y)) return Math.nan;
+            double half = y * 0.5;
+            if (half != Math.trunc(half)) odd = 1;
+        }
+        double magnitude = y;
+        if (magnitude < 0.0) magnitude = -magnitude;
+        if (y == Math.trunc(y) && magnitude <= 2147483648.0) {
+            long n = (long)magnitude;
+            double result = 1.0;
+            double b = a;
+
+            int scale = 0;
+            while (n > 0l) {
+                if (n % 2l != 0l) result = result * b;
+                n = n / 2l;
+                if (n > 0l) {
+                    b = b * b;
+                    if (b == 0.0 || b - b != 0.0) scale = 1;
+                }
+            }
+
+            if (result == 0.0 || result - result != 0.0) scale = 1;
+            if (scale == 0) {
+                if (y < 0.0) result = 1.0 / result;
+                if (odd == 1) result = -result;
+                return result;
+            }
+        }
+        if (y == 0.5) return Math.sqrt(a);
+
+        double t = y * Math.log(a);
+        double r = Math.exp(t);
+        if (odd == 1) r = -r;
+        return r;
+    }
+
+    static double exp(double x) {
+        if (x != x) return x;
+        if (x > 709.782712893384) return Math.infinity;
+        if (x < -745.1332191019411) return 0.0;
+        return Math.expCore(x, 0l);
+    }
+
+    static double expm1(double x) {
+        if (x != x) return x;
+        if (x == 0.0) return x;
+        if (x == Math.infinity) return x;
+        if (x == -Math.infinity) return -1.0;
+        if (x > 0.75) {
+            if (x > 709.782712893384) return Math.infinity;
+            return Math.exp(x) - 1.0;
+        }
+        if (x < -0.75) {
+
+            if (x < -37.5) return -1.0;
+            return Math.exp(x) - 1.0;
+        }
+        double err = 0.0;
+        Refer errRef = err;
+        double s = Math.expm1Series(x, errRef);
+        err = (double)errRef;
+        return s + err;
+    }
+
+    static double log(double x) {
+        if (x != x) return x;
+        if (x == 0.0) return -Math.infinity;
+        if (x < 0.0) return Math.nan;
+        if (x - x != 0.0) return x;
+        double m = 0.0;
+        long e = 0l;
+        Refer exponentRef = e;
+        m = Math.normalize(x, exponentRef);
+        e = (long)exponentRef;
+
+        if (m > 1.4142135623730951) {
+            m = m * 0.5;
+            e = e + 1l;
+        }
+        double s = (m - 1.0) / (m + 1.0);
+        double t = (double)e;
+        return t * Math.ln2Hi + (t * Math.ln2Lo + Math.logSeries(s));
+    }
+
+    static double log10(double x) {
+        if (x != x) return x;
+        if (x == 0.0) return -Math.infinity;
+        if (x < 0.0) return Math.nan;
+        if (x - x != 0.0) return x;
+        return Math.log(x) * Math.log10e;
+    }
+
+    static double log2(double x) {
+        if (x != x) return x;
+        if (x == 0.0) return -Math.infinity;
+        if (x < 0.0) return Math.nan;
+        if (x - x != 0.0) return x;
+        double m = 0.0;
+        long e = 0l;
+        Refer exponentRef = e;
+        m = Math.normalize(x, exponentRef);
+        e = (long)exponentRef;
+        if (m == 1.0) return (double)e;
+        return Math.log(x) * Math.log2e;
+    }
+
+    static double log1p(double x) {
+        if (x != x) return x;
+        if (x == -1.0) return -Math.infinity;
+        if (x < -1.0) return Math.nan;
+        if (x == Math.infinity) return x;
+
+        if (x > 0.25 || x < -0.25) return Math.log(1.0 + x);
+        double s = x / (2.0 + x);
+        return Math.logSeries(s);
+    }
+
+    static double sinCos(double X, int wantCos) {
+        double x = X;
+        if (x != x) return x;
+        double a = x;
+        if (a < 0.0) a = -a;
+        if (a - a != 0.0) return Math.nan;
+        double turns = 0.0;
+        if (a >= 2147483648.0) {
+            double rest = x % Math.TauHi;
+            turns = (x - rest) / Math.TauHi;
+            x = rest;
+        }
+        double pio2x0 = 1.570796012878418;
+        double pio2x1 = 3.139164164167596e-07;
+        double pio2x2 = 6.223371969669989e-14;
+        double pio2x3 = 2.0222659584103533e-21;
+        double pio2x4 = 2.903855540388854e-28;
+        double v = x * 0.6366197723675814;
+        long n = 0l;
+        if (v > 0.0) n = (long)(v + 0.5);
+        else n = (long)(v - 0.5);
+        double t = (double)n;
+        double r = x - t * pio2x0;
+        r = r - t * pio2x1;
+        r = r - t * pio2x2;
+        r = r - t * pio2x3;
+        r = r - t * pio2x4;
+        if (turns != 0.0) r = r - turns * Math.TauLo;
+        int q = (int)(n % 4l);
+        if (q < 0) q = q + 4;
+        if (wantCos == 1) q = (q + 1) % 4;
+        if (q == 0) return Math.sinSeries(r);
+        if (q == 1) return Math.cosSeries(r);
+        if (q == 2) return -Math.sinSeries(r);
+        return -Math.cosSeries(r);
+    }
+    static double sin(double x) {
+        return Math.sinCos(x, 0);
+    }
+    static double cos(double x) {
+        return Math.sinCos(x, 1);
+    }
+
+    static double tan(double x) {
+        if (x != x) return x;
+        double a = x;
+        if (a < 0.0) a = -a;
+        if (a - a != 0.0) return Math.nan;
+        return Math.sin(x) / Math.cos(x);
+    }
+
+    static double asin(double x) {
+        if (x != x) return x;
+        double a = x;
+        if (a < 0.0) a = -a;
+        if (a > 1.0) return Math.nan;
+        if (x == 1.0) return Math.piOver2Hi + Math.piOver2Lo;
+        if (x == -1.0) return -(Math.piOver2Hi + Math.piOver2Lo);
+        double den = Math.sqrt((1.0 - a) * (1.0 + a));
+        return Math.atan2(x, den);
+    }
+
+    static double acos(double x) {
+        if (x != x) return x;
+        double a = x;
+        if (a < 0.0) a = -a;
+        if (a > 1.0) return Math.nan;
+        if (x == 1.0) return 0.0;
+        if (x == -1.0) return Math.Pi;
+        double den = Math.sqrt((1.0 - a) * (1.0 + a));
+        return Math.atan2(den, x);
+    }
+
+    static double atan(double x) {
+        if (x != x) return x;
+        if (x == Math.infinity) return Math.piOver2Hi + Math.piOver2Lo;
+        if (x == -Math.infinity) return -(Math.piOver2Hi + Math.piOver2Lo);
+        double a = x;
+        int negative = 0;
+        if (a < 0.0) {
+            a = -a;
+            negative = 1;
+        }
+        double r = 0.0;
+        if (a > 1.0) r = Math.piOver2Hi + (Math.piOver2Lo - Math.atanCore(1.0 / a));
+        else r = Math.atanCore(a);
+        if (negative == 1) return -r;
+        return r;
+    }
+
+    static double atan2(double y, double x) {
+        if (x != x) return Math.nan;
+        if (y != y) return Math.nan;
+        double piOver2 = Math.piOver2Hi + Math.piOver2Lo;
+        if (y == 0.0) {
+
+            if (x > 0.0) return y;
+            if (x == 0.0 && 1.0 / x > 0.0) return y;
+            if (1.0 / y < 0.0) return -Math.Pi;
+            return Math.Pi;
+        }
+        if (x == Math.infinity) {
+            if (y == Math.infinity) return Math.piOver4Hi + Math.piOver4Lo;
+            if (y == -Math.infinity) return -(Math.piOver4Hi + Math.piOver4Lo);
+            if (y > 0.0) return 0.0;
+            return -0.0;
+        }
+        if (x == -Math.infinity) {
+            if (y == Math.infinity) return 2.356194490192345;
+            if (y == -Math.infinity) return -2.356194490192345;
+            if (y > 0.0) return Math.Pi;
+            return -Math.Pi;
+        }
+        if (y == Math.infinity) return piOver2;
+        if (y == -Math.infinity) return -piOver2;
+        if (x == 0.0) {
+            if (y > 0.0) return piOver2;
+            return -piOver2;
+        }
+        double z = y / x;
+        if (x > 0.0) return Math.atan(z);
+        if (y > 0.0) return Math.atan(z) + Math.Pi;
+        return Math.atan(z) - Math.Pi;
+    }
+
+    static double sinh(double x) {
+        if (x != x) return x;
+        if (x == Math.infinity) return x;
+        if (x == -Math.infinity) return x;
+        if (x > 710.4758600739439) return Math.infinity;
+        if (x < -710.4758600739439) return -Math.infinity;
+        if (x > 709.782712893384) return Math.expCore(x, -1l);
+        if (x < -709.782712893384) return -Math.expCore(-x, -1l);
+        return (Math.expm1(x) - Math.expm1(-x)) * 0.5;
+    }
+
+    static double cosh(double x) {
+        if (x != x) return x;
+        if (x == Math.infinity) return Math.infinity;
+        if (x == -Math.infinity) return Math.infinity;
+        if (x > 710.4758600739439) return Math.infinity;
+        if (x < -710.4758600739439) return Math.infinity;
+        if (x > 709.782712893384) return Math.expCore(x, -1l);
+        if (x < -709.782712893384) return Math.expCore(-x, -1l);
+        return (Math.expm1(x) + Math.expm1(-x)) * 0.5 + 1.0;
+    }
+
+    static double tanh(double x) {
+        if (x != x) return x;
+        if (x >= 20.0) return 1.0;
+        if (x <= -20.0) return -1.0;
+        double e = Math.expm1(2.0 * x);
+        return e / (e + 2.0);
+    }
+
+    static double toDegrees(double x) {
+        return x * 180.0 / Math.Pi;
+    }
+    static double toRadians(double x) {
+        return x / 180.0 * Math.Pi;
+    }
+
+    static double pow2(long n) {
+        double s = 1.0;
+        long k = n;
+        while (k >= 32l) {
+            s = s * 4294967296.0;
+            k = k - 32l;
+        }
+        while (k <= -32l) {
+            s = s / 4294967296.0;
+            k = k + 32l;
+        }
+        while (k > 0l) {
+            s = s * 2.0;
+            k = k - 1l;
+        }
+        while (k < 0l) {
+            s = s / 2.0;
+            k = k + 1l;
+        }
+        return s;
+    }
+
+    private static double normalize(double x, Refer exponentRef) {
+        double m = x;
+        long e = 0l;
+        while (m >= 4294967296.0) {
+            m = m / 4294967296.0;
+            e = e + 32l;
+        }
+        while (m >= 2.0) {
+            m = m / 2.0;
+            e = e + 1l;
+        }
+        while (m < 2.3283064365386963e-10) {
+            m = m * 4294967296.0;
+            e = e - 32l;
+        }
+        while (m < 1.0) {
+            m = m * 2.0;
+            e = e - 1l;
+        }
+        (long)exponentRef = e;
+        return m;
+    }
+
+    private static double expm1Series(double x, Refer errRef) {
+        double p = 4.779477332387385e-14;
+        p = p * x + 7.647163731819816e-13;
+        p = p * x + 1.1470745597729725e-11;
+        p = p * x + 1.6059043836821613e-10;
+        p = p * x + 2.08767569878681e-09;
+        p = p * x + 2.505210838544172e-08;
+        p = p * x + 2.755731922398589e-07;
+        p = p * x + 2.7557319223985893e-06;
+        p = p * x + 2.48015873015873e-05;
+        p = p * x + 0.0001984126984126984;
+        p = p * x + 0.001388888888888889;
+        p = p * x + 0.008333333333333333;
+        p = p * x + 0.041666666666666664;
+        p = p * x + 0.16666666666666666;
+        p = p * x + 0.5;
+        double tail = x * x * p;
+        double sum = x + tail;
+        (double)errRef = (x - sum) + tail;
+        return sum;
+    }
+
+    private static double expCore(double x, long shift) {
+
+        double v = x * Math.log2e;
+        double t = 0.0;
+        if (v > 0.0) t = v + 0.5;
+        else t = v - 0.5;
+        long k0 = (long)t;
+        double kf = (double)k0;
+        double r = (x - kf * Math.ln2Hi) - kf * Math.ln2Lo;
+        double err = 0.0;
+        Refer errRef = err;
+        double s = Math.expm1Series(r, errRef);
+        err = (double)errRef;
+        double h = 1.0 + s;
+        double left = (1.0 - h) + s;
+        double value = h + (left + err);
+        long k = k0 + shift;
+
+        if (k < -1022l) return value * Math.pow2(k + 1074l) * 5e-324;
+
+        if (k > 1023l) return value * Math.pow2(k - 1l) * 2.0;
+        return value * Math.pow2(k);
+    }
+
+    private static double logSeries(double s) {
+        double u = s * s;
+        double p = 0.034482758620689655;
+        p = p * u + 0.037037037037037035;
+        p = p * u + 0.04;
+        p = p * u + 0.043478260869565216;
+        p = p * u + 0.047619047619047616;
+        p = p * u + 0.05263157894736842;
+        p = p * u + 0.058823529411764705;
+        p = p * u + 0.06666666666666667;
+        p = p * u + 0.07692307692307693;
+        p = p * u + 0.09090909090909091;
+        p = p * u + 0.1111111111111111;
+        p = p * u + 0.14285714285714285;
+        p = p * u + 0.2;
+        p = p * u + 0.3333333333333333;
+        return 2.0 * s + 2.0 * s * u * p;
+    }
+
+    private static double sinSeries(double r) {
+        if (r == 0.0) return r;
+        double u = r * r;
+        double p = -7.647163731819816e-13;
+        p = p * u + 1.6059043836821613e-10;
+        p = p * u - 2.505210838544172e-08;
+        p = p * u + 2.7557319223985893e-06;
+        p = p * u - 1.984126984126984e-04;
+        p = p * u + 0.008333333333333333;
+        p = p * u - 0.16666666666666666;
+        return r + r * u * p;
+    }
+
+    private static double cosSeries(double r) {
+        double u = r * r;
+        double q = -4.779477332387385e-14;
+        q = q * u + 1.1470745597729725e-11;
+        q = q * u - 2.08767569878681e-09;
+        q = q * u + 2.755731922398589e-07;
+        q = q * u - 2.48015873015873e-05;
+        q = q * u + 1.388888888888889e-03;
+        q = q * u - 0.041666666666666664;
+        q = q * u + 0.5;
+        return 1.0 - u * q;
+    }
+
+    private static double atanSeries(double z) {
+        double h = z / (1.0 + Math.sqrt(1.0 + z * z));
+        if (h == 0.0) return h;
+        double u = h * h;
+        double p = -0.030303030303030304;
+        p = p * u + 0.03225806451612903;
+        p = p * u - 0.034482758620689655;
+        p = p * u + 0.037037037037037035;
+        p = p * u - 0.04;
+        p = p * u + 0.043478260869565216;
+        p = p * u - 0.047619047619047616;
+        p = p * u + 0.05263157894736842;
+        p = p * u - 0.058823529411764705;
+        p = p * u + 0.06666666666666667;
+        p = p * u - 0.07692307692307693;
+        p = p * u + 0.09090909090909091;
+        p = p * u - 0.1111111111111111;
+        p = p * u + 0.14285714285714285;
+        p = p * u - 0.2;
+        p = p * u + 0.3333333333333333;
+        return 2.0 * (h - h * u * p);
+    }
+
+    private static double atanCore(double a) {
+        if (a > 0.41421356237309515) {
+            double z = (a - 1.0) / (a + 1.0);
+            return Math.piOver4Hi + (Math.piOver4Lo + Math.atanSeries(z));
+        }
+        if (a > 0.26794919243112275) {
+            double z = (a - 0.5773502691896258) / (1.0 + a * 0.5773502691896258);
+            return 0.5235987755004317 + (9.786721623964385e-11 + Math.atanSeries(z));
+        }
+        return Math.atanSeries(a);
+    }
+}

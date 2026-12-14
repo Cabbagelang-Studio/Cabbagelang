@@ -1,0 +1,74 @@
+# MIT License
+#
+# Copyright (c) 2027 Cabbagelang Studio
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+#
+# The above copyright notice and this permission notice shall be included in all
+# copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+# SOFTWARE.
+#
+# Windows build. `make -f Makefile.win`, or the same targets as the POSIX
+# Makefile: all, configure, run, test, clean. Variables may be passed on the
+# command line (make -f Makefile.win LLVM=D:/llvm) or through the environment
+# (LLVM_DIR, CABBAGELANG_MINGW), as the old build.ps1 accepted them.
+
+SHELL := cmd.exe
+
+CMAKE ?= cmake
+LLVM ?= $(if $(LLVM_DIR),$(LLVM_DIR),D:/clang)
+MINGW ?= $(if $(CABBAGELANG_MINGW),$(CABBAGELANG_MINGW),D:/MinGW64)
+SRC_DIR ?= src
+BUILD_DIR ?= build-win
+CONFIG ?= Release
+GENERATOR ?= Visual Studio 17 2022
+TEST_DIR ?= test
+TEST_OUT ?= $(BUILD_DIR)\tests
+COMPILER ?= cabbage.exe
+
+TEST_NAMES := $(patsubst $(TEST_DIR)/%.cbg,%,$(wildcard $(TEST_DIR)/*.cbg))
+TEST_TARGETS := $(addprefix test-,$(TEST_NAMES))
+
+all: cabbage
+
+$(BUILD_DIR)/CMakeCache.txt:
+	$(CMAKE) -S $(SRC_DIR) -B $(BUILD_DIR) -G "$(GENERATOR)" -A x64 \
+		"-DCMAKE_PREFIX_PATH=$(LLVM)" "-DCBG_MINGW_PREFIX=$(MINGW)"
+
+configure:
+	$(CMAKE) -E rm -rf $(BUILD_DIR)
+	$(CMAKE) -S $(SRC_DIR) -B $(BUILD_DIR) -G "$(GENERATOR)" -A x64 \
+		"-DCMAKE_PREFIX_PATH=$(LLVM)" "-DCBG_MINGW_PREFIX=$(MINGW)"
+
+cabbage: $(BUILD_DIR)/CMakeCache.txt
+	$(CMAKE) --build $(BUILD_DIR) --config $(CONFIG) --parallel
+
+run: cabbage
+	cabbage.exe $(ARGS)
+
+test: cabbage $(TEST_TARGETS)
+	@echo total=$(words $(TEST_NAMES)) passed=$(words $(TEST_NAMES)) failed=0
+
+test-%: $(TEST_DIR)/%.cbg
+	@if not exist "$(TEST_OUT)" mkdir "$(TEST_OUT)"
+	@$(COMPILER) $< -o $(TEST_OUT)\$*.exe > $(TEST_OUT)\$*.log 2>&1 || \
+		( type $(TEST_OUT)\$*.log & exit 1 )
+	@$(TEST_OUT)\$*.exe $(if $(wildcard $(TEST_DIR)\$*.in),< $(TEST_DIR)\$*.in) >> $(TEST_OUT)\$*.log 2>&1 & findstr /C:"PASS $*" $(TEST_OUT)\$*.log >nul || ( echo NO-PASS $* & type $(TEST_OUT)\$*.log & exit 1 )
+	@echo ok   $*
+
+clean:
+	$(CMAKE) -E rm -rf $(BUILD_DIR) cabbage.exe libcabbagelang_gc.a $(SRC_DIR)/configure/*.h
+
+.PHONY: all cabbage configure run test clean

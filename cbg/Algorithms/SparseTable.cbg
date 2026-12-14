@@ -1,0 +1,127 @@
+// MIT License
+//
+// Copyright (c) 2027 Cabbagelang Studio
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+package cbg_algorithms;
+
+class SparseTable() {
+
+    private Array table;
+
+    private Array logs;
+    private int count;
+
+    private Function opt;
+    private Array arguments;
+
+    private bool plain;
+
+    void __init__(Array values, Function opt = null) {
+        if (values == null)
+            throw new NullPointerException("SparseTable: the array is null");
+        self.opt = opt;
+        self.plain = opt == null;
+        if (!self.plain && opt.arity() != 2)
+            throw new ArgumentException("SparseTable: the operation has to take two elements");
+        self.count = values.size();
+        self.table = Array.Array();
+        self.logs = Array.Array();
+        self.arguments = Array.Array(0.0, 0.0);
+        if (self.count == 0) return;
+
+        int at = 0;
+        while (at <= self.count) {
+            self.logs.push_back(0);
+            at = at + 1;
+        }
+        at = 2;
+        while (at <= self.count) {
+            self.logs[at] = (int)self.logs[at / 2] + 1;
+            at = at + 1;
+        }
+
+        int levels = (int)self.logs[self.count] + 1;
+        int total = levels * self.count;
+        at = 0;
+        while (at < total) {
+            self.table.push_back(0.0);
+            at = at + 1;
+        }
+
+        at = 0;
+        while (at < self.count) {
+            self.table[at] = Generic.toDouble(values[at]);
+            at = at + 1;
+        }
+
+        int level = 1;
+        while (level < levels) {
+            int half = 1 << (level - 1);
+            int block = half * 2;
+            int start = 0;
+            while (start + block <= self.count) {
+                int below = (level - 1) * self.count + start;
+                double left = Generic.toDouble(self.table[below]);
+                double right = Generic.toDouble(self.table[below + half]);
+                self.table[level * self.count + start] = self.combine(left, right);
+                start = start + 1;
+            }
+            level = level + 1;
+        }
+    }
+
+    int size() {
+        return self.count;
+    }
+
+    double at(int index) {
+        if (index < 0 || index >= self.count)
+            throw new RangeException("SparseTable.at: the index is outside the table");
+        return Generic.toDouble(self.table[index]);
+    }
+
+    double query(int left, int right) {
+        if (left < 0 || right >= self.count || left > right)
+            throw new RangeException("SparseTable.query: the range is outside the table");
+        if (left == right) return Generic.toDouble(self.table[left]);
+        int span = (int)self.logs[right - left + 1];
+        int other = right - (1 << span) + 1;
+
+        double first = Generic.toDouble(self.table[span * self.count + left]);
+        if (other == left) return first;
+        double second = Generic.toDouble(self.table[span * self.count + other]);
+        return self.combine(first, second);
+    }
+
+    private double combine(double left, double right) {
+        if (self.plain) {
+            if (left > right) return left;
+            return right;
+        }
+
+        self.arguments[0] = left;
+        self.arguments[1] = right;
+        double answer = 0.0;
+        Refer slot = answer;
+        self.opt.invokeInto(self.arguments, slot);
+        return answer;
+    }
+}

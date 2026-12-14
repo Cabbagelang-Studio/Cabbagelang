@@ -1,0 +1,355 @@
+// MIT License
+//
+// Copyright (c) 2027 Cabbagelang Studio
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+package cbg_algorithms_graph;
+
+class Edge() {
+
+    int to;
+    int weight;
+
+    void __init__(int to = 0, int weight = 1) {
+        self.to = to;
+        self.weight = weight;
+    }
+}
+
+private class VertexHeap() {
+    private Array vertices;
+    private Array keys;
+
+    void __init__(Array distances) {
+        self.keys = distances;
+        self.vertices = Array.Array();
+    }
+
+    int size() {
+        return self.vertices.size();
+    }
+
+    bool empty() {
+        return self.vertices.size() == 0;
+    }
+
+    void push(int vertex) {
+        self.vertices.push_back(vertex);
+        self.siftUp(self.vertices.size() - 1);
+    }
+
+    int pop() {
+        int top = (int)self.vertices[0];
+        int last = self.vertices.size() - 1;
+        self.vertices[0] = self.vertices[last];
+        self.vertices.pop_back();
+        if (self.vertices.size() > 0) self.siftDown(0);
+        return top;
+    }
+
+    private long keyOf(int at) {
+        return (long)self.keys[(int)self.vertices[at]];
+    }
+
+    private void siftUp(int at) {
+        int position = at;
+        while (position > 0) {
+            int above = (position - 1) / 2;
+            if (self.keyOf(above) <= self.keyOf(position)) return;
+            self.swapAt(above, position);
+            position = above;
+        }
+    }
+
+    private void siftDown(int at) {
+        int position = at;
+        int total = self.vertices.size();
+        while (true) {
+            int left = position * 2 + 1;
+            int right = left + 1;
+            int small = position;
+            if (left < total && self.keyOf(left) < self.keyOf(small)) small = left;
+            if (right < total && self.keyOf(right) < self.keyOf(small)) small = right;
+            if (small == position) return;
+            self.swapAt(position, small);
+            position = small;
+        }
+    }
+
+    private void swapAt(int left, int right) {
+        int held = (int)self.vertices[left];
+        self.vertices[left] = self.vertices[right];
+        self.vertices[right] = held;
+    }
+}
+
+class Graph() {
+
+    Array edges;
+
+    void __init__(int size = 0) {
+        if (size < 0)
+            throw new RangeException("Graph: a size cannot be negative");
+        self.edges = Array.Array();
+        int at = 0;
+        while (at < size) {
+            self.edges.push_back(Array.Array());
+            at = at + 1;
+        }
+    }
+
+    int size() {
+        return self.edges.size();
+    }
+
+    int addVertex() {
+        self.edges.push_back(Array.Array());
+        return self.edges.size() - 1;
+    }
+
+    void addEdge(int left, int right, int weight = 1) {
+        if (left < 0 || right < 0)
+            throw new RangeException("Graph.addEdge: a vertex cannot be negative");
+        self.grow(left + 1);
+        self.grow(right + 1);
+        self.appendArc(left, right, weight);
+        self.appendArc(right, left, weight);
+    }
+
+    void addArc(int left, int right, int weight = 1) {
+        if (left < 0 || right < 0)
+            throw new RangeException("Graph.addArc: a vertex cannot be negative");
+        self.grow(left + 1);
+        self.grow(right + 1);
+        self.appendArc(left, right, weight);
+    }
+
+    void clear() {
+        self.edges.clear();
+    }
+
+    static long infinity() {
+        return 4611686018427387903l;
+    }
+
+    static bool reached(long distance) {
+        return distance < Graph.infinity();
+    }
+
+    Array shortestPaths(int source) {
+        int count = self.edges.size();
+        if (source < 0 || source >= count)
+            throw new RangeException("Graph.shortestPaths: the source is outside the graph");
+        int arcs = 0;
+        bool negative = false;
+        for (int from = 0; from < count; from = from + 1) {
+            Array row = (Array)self.edges[from];
+            for (int k = 0; k < row.size(); k = k + 1) {
+                Edge arc = (Edge)row[k];
+                arcs = arcs + 1;
+                if (arc.weight < 0) negative = true;
+            }
+        }
+        if (negative) return self.relaxPaths(source);
+        long dense = (long)count * (long)count;
+        long heap = ((long)count + (long)arcs) * (long)self.log2(count);
+        if (dense <= heap) return self.densePaths(source);
+        return self.heapPaths(source);
+    }
+
+    Array Floyd() {
+        int count = self.edges.size();
+        Array matrix = Array.Array();
+        for (int at = 0; at < count; at = at + 1)
+            matrix.push_back(self.freshDistances(at));
+        for (int from = 0; from < count; from = from + 1) {
+            Array row = (Array)matrix[from];
+            Array arcs = (Array)self.edges[from];
+            for (int k = 0; k < arcs.size(); k = k + 1) {
+                Edge arc = (Edge)arcs[k];
+                long weight = (long)arc.weight;
+                if (weight < (long)row[arc.to]) row[arc.to] = weight;
+            }
+            matrix[from] = row;
+        }
+        for (int through = 0; through < count; through = through + 1) {
+            Array middle = (Array)matrix[through];
+            for (int from = 0; from < count; from = from + 1) {
+                Array row = (Array)matrix[from];
+                long head = (long)row[through];
+                if (head >= Graph.infinity()) continue;
+                for (int to = 0; to < count; to = to + 1) {
+                    long tail = (long)middle[to];
+                    if (tail >= Graph.infinity()) continue;
+                    long candidate = head + tail;
+                    if (candidate < (long)row[to]) row[to] = candidate;
+                }
+                matrix[from] = row;
+            }
+        }
+        return matrix;
+    }
+
+    private Array freshDistances(int source) {
+        Array distances = Array.Array();
+        int at = 0;
+        while (at < self.edges.size()) {
+            distances.push_back(Graph.infinity());
+            at = at + 1;
+        }
+        distances[source] = 0l;
+        return distances;
+    }
+
+    private Array freshFlags(int count) {
+        Array flags = Array.Array();
+        int at = 0;
+        while (at < count) {
+            flags.push_back(false);
+            at = at + 1;
+        }
+        return flags;
+    }
+
+    private Array densePaths(int source) {
+        int count = self.edges.size();
+        Array distances = self.freshDistances(source);
+        Array settled = self.freshFlags(count);
+        int round = 0;
+        while (round < count) {
+            int best = -1;
+            long bestDistance = Graph.infinity();
+            int at = 0;
+            while (at < count) {
+                bool done = (bool)settled[at];
+                if (!done) {
+                    long here = (long)distances[at];
+                    if (here < bestDistance) {
+                        bestDistance = here;
+                        best = at;
+                    }
+                }
+                at = at + 1;
+            }
+            if (best < 0) break;
+            settled[best] = true;
+            Array row = (Array)self.edges[best];
+            int k = 0;
+            while (k < row.size()) {
+                Edge arc = (Edge)row[k];
+                long candidate = bestDistance + (long)arc.weight;
+                if (candidate < (long)distances[arc.to]) distances[arc.to] = candidate;
+                k = k + 1;
+            }
+            round = round + 1;
+        }
+        return distances;
+    }
+
+    private Array heapPaths(int source) {
+        int count = self.edges.size();
+        Array distances = self.freshDistances(source);
+        Array settled = self.freshFlags(count);
+        VertexHeap open = new VertexHeap(distances);
+        open.push(source);
+        while (!open.empty()) {
+            int best = open.pop();
+            if ((bool)settled[best]) continue;
+            settled[best] = true;
+            long bestDistance = (long)distances[best];
+            Array row = (Array)self.edges[best];
+            int k = 0;
+            while (k < row.size()) {
+                Edge arc = (Edge)row[k];
+                long candidate = bestDistance + (long)arc.weight;
+                if (candidate < (long)distances[arc.to]) {
+                    distances[arc.to] = candidate;
+                    open.push(arc.to);
+                }
+                k = k + 1;
+            }
+        }
+        return distances;
+    }
+
+    private Array relaxPaths(int source) {
+        int count = self.edges.size();
+        Array distances = self.freshDistances(source);
+        Array queued = self.freshFlags(count);
+        Array visits = Array.Array();
+        int at = 0;
+        while (at < count) {
+            visits.push_back(0);
+            at = at + 1;
+        }
+        Array queue = Array.Array();
+        queue.push_back(source);
+        queued[source] = true;
+        int head = 0;
+        while (head < queue.size()) {
+            int best = (int)queue[head];
+            head = head + 1;
+            queued[best] = false;
+            long bestDistance = (long)distances[best];
+            Array row = (Array)self.edges[best];
+            int k = 0;
+            while (k < row.size()) {
+                Edge arc = (Edge)row[k];
+                long candidate = bestDistance + (long)arc.weight;
+                if (candidate < (long)distances[arc.to]) {
+                    distances[arc.to] = candidate;
+                    bool waiting = (bool)queued[arc.to];
+                    if (!waiting) {
+                        queued[arc.to] = true;
+                        int times = (int)visits[arc.to] + 1;
+                        visits[arc.to] = times;
+                        if (times > count)
+                            throw new ArgumentException(
+                                "Graph.shortestPaths: the graph holds a negative cycle");
+                        queue.push_back(arc.to);
+                    }
+                }
+                k = k + 1;
+            }
+        }
+        return distances;
+    }
+
+    private int log2(int number) {
+        int bits = 0;
+        int value = number;
+        while (value > 1) {
+            value = value / 2;
+            bits = bits + 1;
+        }
+        if (bits < 1) bits = 1;
+        return bits;
+    }
+
+    private void grow(int wanted) {
+        while (self.edges.size() < wanted) self.edges.push_back(Array.Array());
+    }
+
+    private void appendArc(int from, int to, int weight) {
+        Array row = (Array)self.edges[from];
+        row.push_back(new Edge(to, weight));
+        self.edges[from] = row;
+    }
+}

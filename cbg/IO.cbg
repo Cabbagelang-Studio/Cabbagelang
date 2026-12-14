@@ -1,0 +1,1299 @@
+// MIT License
+//
+// Copyright (c) 2027 Cabbagelang Studio
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+package cbg;
+
+class IO() {
+    static int putChar(int c) {
+        return (int)Unsafe.syscall_C("putchar", Types.int, c);
+    }
+
+    private static String pending = "";
+    private static int pendingPosition = 0;
+
+    static int getChar() {
+        if (IO.pendingPosition < IO.pending.size()) {
+            int value = (int)IO.pending[IO.pendingPosition];
+            IO.pendingPosition = IO.pendingPosition + 1;
+
+            if (value < 0) value = value + 256;
+            return value;
+        }
+        IO.pending = "";
+        IO.pendingPosition = 0;
+        return (int)Unsafe.syscall_C("getchar");
+    }
+
+    private static void pushBack(String text) {
+        if (text.size() == 0) return;
+        String rest = "";
+        if (IO.pendingPosition < IO.pending.size())
+            rest = IO.drop(IO.pending, IO.pendingPosition);
+        IO.pending = text + rest;
+        IO.pendingPosition = 0;
+    }
+    static int printLine(String s) {
+        for (int i = 0; i < s.size(); i++)
+            if (IO.putChar(s[i]) == -1)
+                return -1;
+        if (IO.putChar('\n') == -1)
+            return -1;
+        return 0;
+    }
+    static String getLine() {
+        String s = "";
+
+        int code = IO.getChar();
+        while (code != -1 && code != '\n')
+            s += (char)code,
+            code = IO.getChar();
+        return s;
+    }
+
+    static int printf(String format, ...) {
+        String text = IO.formatToString(format, System.args());
+        int written = 0;
+        while (written < text.size()) {
+            if (IO.putChar(text[written]) == -1)
+                return -1;
+            written = written + 1;
+        }
+        return written;
+    }
+
+    static int scanf(String format, ...) {
+        return IO.scanText("", 1, format, System.args());
+    }
+
+    static String strPrintf(String format, ...) {
+        return IO.formatToString(format, System.args());
+    }
+
+    static int strScanf(String text, String format, ...) {
+        return IO.scanText(text, 0, format, System.args());
+    }
+
+    static String formatToString(String format, Array args) {
+        int argCount = args.size();
+        int argIndex = 0;
+        String out = "";
+        int i = 0;
+        while (i < format.size()) {
+            if (format[i] != '%') {
+                out += format[i];
+                i = i + 1;
+            } else {
+                i = i + 1;
+                if (i >= format.size())
+                    throw new ArgumentException("IO.strPrintf: the format ends with '%'");
+
+                int left = 0;
+                int signPlus = 0;
+                int signSpace = 0;
+                int alternate = 0;
+                int zeroPad = 0;
+                int reading = 1;
+                while (reading == 1 && i < format.size()) {
+                    char flag = format[i];
+                    if (flag == '-') {
+                        left = 1;
+                        i = i + 1;
+                    } else if (flag == '+') {
+                        signPlus = 1;
+                        i = i + 1;
+                    } else if (flag == ' ') {
+                        signSpace = 1;
+                        i = i + 1;
+                    } else if (flag == '#') {
+                        alternate = 1;
+                        i = i + 1;
+                    } else if (flag == '0') {
+                        zeroPad = 1;
+                        i = i + 1;
+                    } else reading = 0;
+                }
+
+                int width = 0;
+                while (i < format.size() && IO.isDigitCode((int)format[i]) == 1) {
+                    width = width * 10 + ((int)format[i] - 48);
+                    i = i + 1;
+                }
+                if (i < format.size() && format[i] == '*') {
+                    if (argIndex >= argCount)
+                        throw new ArgumentException("IO.strPrintf: not enough arguments for the format");
+                    int given = args[argIndex];
+                    argIndex = argIndex + 1;
+
+                    if (given < 0) {
+                        left = 1;
+                        width = 0 - given;
+                    } else width = given;
+                    i = i + 1;
+                }
+
+                int precision = -1;
+                if (i < format.size() && format[i] == '.') {
+                    i = i + 1;
+                    precision = 0;
+                    while (i < format.size() && IO.isDigitCode((int)format[i]) == 1) {
+                        precision = precision * 10 + ((int)format[i] - 48);
+                        i = i + 1;
+                    }
+                    if (i < format.size() && format[i] == '*') {
+                        if (argIndex >= argCount)
+                            throw new ArgumentException("IO.strPrintf: not enough arguments for the format");
+                        precision = args[argIndex];
+                        argIndex = argIndex + 1;
+                        i = i + 1;
+
+                        if (precision < 0) precision = -1;
+                    }
+                }
+
+                int length = 0;
+                if (i < format.size() && format[i] == 'l') {
+                    length = 1;
+                    i = i + 1;
+                    if (i < format.size() && format[i] == 'l') {
+                        length = 2;
+                        i = i + 1;
+                    }
+                }
+
+                if (i >= format.size())
+                    throw new ArgumentException("IO.strPrintf: the format ends with '%'");
+                char kind = format[i];
+                i = i + 1;
+
+                if (kind == '%') {
+                    out += '%';
+                } else {
+                    if (argIndex >= argCount)
+                        throw new ArgumentException("IO.strPrintf: not enough arguments for the format");
+                    Generic boxed = args[argIndex];
+                    argIndex = argIndex + 1;
+                    if (kind == 'd') {
+                        long value = IO.integerArgument(boxed, length);
+                        out += IO.formatInteger(value, 10, 0, 1, alternate, signPlus, signSpace,
+                            width, left, zeroPad, precision);
+                    } else if (kind == 'u') {
+                        long value = IO.unsignedArgument(boxed, length);
+                        out += IO.formatInteger(value, 10, 0, 0, alternate, 0, 0,
+                            width, left, zeroPad, precision);
+                    } else if (kind == 'o') {
+                        long value = IO.unsignedArgument(boxed, length);
+                        out += IO.formatInteger(value, 8, 0, 0, alternate, 0, 0,
+                            width, left, zeroPad, precision);
+                    } else if (kind == 'x' || kind == 'X') {
+                        long value = IO.unsignedArgument(boxed, length);
+                        int upper = 0;
+                        if (kind == 'X') upper = 1;
+                        out += IO.formatInteger(value, 16, upper, 0, alternate, 0, 0,
+                            width, left, zeroPad, precision);
+                    } else if (kind == 'c') {
+                        char character = boxed;
+                        out += IO.padText(IO.charToString(character), width, left);
+                    } else if (kind == 's') {
+                        String text = boxed;
+
+                        if (precision >= 0 && text.size() > precision)
+                            text = IO.cut(text, precision);
+                        out += IO.padText(text, width, left);
+                    } else if (kind == 'f' || kind == 'e' || kind == 'E' || kind == 'g' ||
+                        kind == 'G' || kind == 'a' || kind == 'A') {
+                        double value = boxed;
+                        out += IO.formatDouble(value, kind, precision, alternate, signPlus,
+                            signSpace, width, left, zeroPad);
+                    } else {
+                        throw new ArgumentException("IO.strPrintf: unsupported conversion \"%" +
+                            IO.charToString(kind) + "\", see docs/io_format.md");
+                    }
+                }
+            }
+        }
+        return out;
+    }
+
+    static long integerArgument(Generic boxed, int length) {
+        if (length == 0) {
+            int narrow = boxed;
+            return (long)narrow;
+        }
+        long wide = boxed;
+        return wide;
+    }
+
+    static long unsignedArgument(Generic boxed, int length) {
+        long value = IO.integerArgument(boxed, length);
+        if (length == 0) return value & 4294967295l;
+        return value;
+    }
+
+    static String formatInteger(long value, int base, int upper, int signedNumber, int alternate,
+                                int signPlus, int signSpace, int width, int left, int zero,
+                                int precision) {
+        String sign = "";
+        String body = "";
+        if (signedNumber == 1) {
+            if (value < 0) {
+                sign = "-";
+                body = IO.signedDecimal(value);
+            } else {
+                if (signPlus == 1) sign = "+";
+                else if (signSpace == 1) sign = " ";
+                body = IO.unsignedDigits(value, base, upper);
+            }
+        } else {
+
+            body = IO.unsignedDigits(value, base, upper);
+        }
+
+        String prefix = "";
+        if (alternate == 1) {
+            if (base == 16 && value != 0l) {
+                if (upper == 1) prefix = "0X";
+                else prefix = "0x";
+            } else if (base == 8 && body != "0") prefix = "0";
+        }
+
+        int zeroPad = zero;
+        if (precision >= 0) {
+
+            if (precision == 0 && value == 0l) {
+                if (alternate == 1 && base == 8) body = "0";
+                else body = "";
+            } else body = IO.leftPadZeros(body, precision);
+            zeroPad = 0;
+        }
+        return IO.padNumber(sign, prefix, body, width, left, zeroPad);
+    }
+
+    static String formatDouble(double value, char kind, int precision, int alternate, int signPlus,
+                               int signSpace, int width, int left, int zero) {
+        String sign = "";
+        double magnitude = value;
+
+        int negative = 0;
+        if (value < 0.0) negative = 1;
+        else if (value == 0.0 && 1.0 / value < 0.0) negative = 1;
+        if (negative == 1) {
+            sign = "-";
+            magnitude = 0.0 - value;
+        } else {
+            if (signPlus == 1) sign = "+";
+            else if (signSpace == 1) sign = " ";
+        }
+
+        int upperCase = 0;
+        if (kind == 'E' || kind == 'G' || kind == 'A') upperCase = 1;
+        int isInf = 0;
+        if (magnitude != 0.0 && magnitude + magnitude == magnitude) isInf = 1;
+        if (isInf == 1 || magnitude != magnitude) {
+            String text = "inf";
+            if (magnitude != magnitude) {
+                text = "nan";
+                if (upperCase == 1) text = "NAN";
+            } else if (upperCase == 1) text = "INF";
+
+            return IO.padNumber(sign, "", text, width, left, 0);
+        }
+
+        String body = "";
+        if (kind == 'a' || kind == 'A') {
+            int upper = 0;
+            if (kind == 'A') upper = 1;
+            String hexPrefix = "0x";
+            if (upper == 1) hexPrefix = "0X";
+
+            return IO.padNumber(sign, hexPrefix, IO.hexFloatBody(magnitude, precision, upper, alternate),
+                                width, left, zero);
+        } else {
+
+            int point = 0;
+            Refer pointRef = point;
+            String digits = IO.exactDigits(magnitude, pointRef);
+            point = (int)pointRef;
+            if (kind == 'f') {
+                int places = precision;
+                if (places < 0) places = 6;
+                body = IO.fixedBody(digits, point, places, alternate);
+            } else if (kind == 'e' || kind == 'E') {
+                int places = precision;
+                if (places < 0) places = 6;
+                int upper = 0;
+                if (kind == 'E') upper = 1;
+                body = IO.scientificBody(digits, point, places, upper, alternate);
+            } else {
+                int places = precision;
+                if (places < 0) places = 6;
+                if (places == 0) places = 1;
+                int upper = 0;
+                if (kind == 'G') upper = 1;
+                body = IO.generalBody(digits, point, places, upper, alternate);
+            }
+        }
+        return IO.padNumber(sign, "", body, width, left, zero);
+    }
+
+    static String exactDigits(double value, Refer pointRef) {
+        if (value == 0.0) {
+            (int)pointRef = 1;
+            return "0";
+        }
+
+        double mantissa = value;
+        int scale = 0;
+        while (mantissa >= 9007199254740992.0) {
+            mantissa = mantissa / 2.0;
+            scale = scale + 1;
+        }
+        while (mantissa < 4503599627370496.0) {
+            mantissa = mantissa * 2.0;
+            scale = scale - 1;
+        }
+
+        Array digits = IO.digitsOf((long)mantissa);
+        int point = digits.size();
+        if (scale >= 0) {
+
+            int left = scale;
+            while (left >= 58) {
+                digits = IO.multiplyDigits(digits, 288230376151711744l);
+                left = left - 58;
+            }
+            if (left > 0) digits = IO.multiplyDigits(digits, IO.powerOfTwoLong(left));
+            point = digits.size();
+        } else {
+
+            int count = 0 - scale;
+            int left = count;
+            while (left >= 25) {
+                digits = IO.multiplyDigits(digits, 298023223876953125l);
+                left = left - 25;
+            }
+            if (left > 0) digits = IO.multiplyDigits(digits, IO.powerOfFiveLong(left));
+            point = digits.size() - count;
+        }
+        (int)pointRef = point;
+        return IO.digitsToString(digits);
+    }
+
+    static Array digitsOf(long value) {
+        Array digits = new Array(24);
+        if (value == 0l) {
+            digits.push_back(0);
+            return digits;
+        }
+        long rest = value;
+        while (rest > 0l) {
+            digits.push_back((int)(rest % 10l));
+            rest = rest / 10l;
+        }
+        return digits;
+    }
+
+    static Array multiplyDigits(Array digits, long factor) {
+        Array product = new Array(24);
+        product.reserve(digits.size() + 24);
+        long carry = 0l;
+        int i = 0;
+        while (i < digits.size()) {
+            int digit = digits.at(i);
+            long value = (long)digit * factor + carry;
+            product.push_back((int)(value % 10l));
+            carry = value / 10l;
+            i = i + 1;
+        }
+        while (carry > 0l) {
+            product.push_back((int)(carry % 10l));
+            carry = carry / 10l;
+        }
+        return product;
+    }
+
+    static String digitsToString(Array digits) {
+        String text = "";
+        int i = digits.size() - 1;
+        while (i >= 0) {
+            text += (char)(48 + (int)digits.at(i));
+            i = i - 1;
+        }
+        return text;
+    }
+
+    static long powerOfTwoLong(int exponent) {
+        long value = 1l;
+        int i = 0;
+        while (i < exponent) {
+            value = value * 2l;
+            i = i + 1;
+        }
+        return value;
+    }
+
+    static long powerOfFiveLong(int exponent) {
+        long value = 1l;
+        int i = 0;
+        while (i < exponent) {
+            value = value * 5l;
+            i = i + 1;
+        }
+        return value;
+    }
+
+    static String roundDigits(String digits, int keep, int halfCode, int radix, int upper,
+                               int leadParity) {
+        if (keep <= 0) {
+
+            if (digits.size() == 0) return "";
+            int first = (int)digits[0];
+            if (first > halfCode) return "1";
+            if (first == halfCode) {
+                if (IO.hasNonZeroAfter(digits, 1) == 1) return "1";
+                if (leadParity % 2 == 1) return "1";
+            }
+            return "";
+        }
+        if (digits.size() <= keep) return digits + IO.repeat('0', keep - digits.size());
+        String kept = IO.cut(digits, keep);
+        int next = (int)digits[keep];
+        int roundUp = 0;
+        if (next > halfCode) roundUp = 1;
+        else if (next == halfCode) {
+            if (IO.hasNonZeroAfter(digits, keep + 1) == 1) roundUp = 1;
+            else if (IO.digitValue((int)kept[keep - 1]) % 2 == 1) roundUp = 1;
+        }
+        if (roundUp == 1) return IO.incrementDigits(kept, radix, upper);
+        return kept;
+    }
+
+    static int hasNonZeroAfter(String text, int start) {
+        int i = start;
+        while (i < text.size()) {
+            if (text[i] != '0') return 1;
+            i = i + 1;
+        }
+        return 0;
+    }
+
+    static String incrementDigits(String digits, int radix, int upper) {
+        String out = "";
+        int carry = 1;
+        int i = digits.size() - 1;
+        while (i >= 0) {
+            int sum = IO.digitValue((int)digits[i]) + carry;
+            carry = 0;
+            if (sum >= radix) {
+                sum = sum - radix;
+                carry = 1;
+            }
+            out += IO.digitChar(sum, upper);
+            i = i - 1;
+        }
+        if (carry == 1) out += IO.digitChar(1, upper);
+        return IO.reverse(out);
+    }
+
+    static String fixedBody(String digits, int point, int places, int alternate) {
+        int keep = point + places;
+        if (keep < 0) {
+
+            if (places == 0) {
+                if (alternate == 1) return "0.";
+                return "0";
+            }
+            return "0." + IO.repeat('0', places);
+        }
+        String kept = IO.roundDigits(digits, keep, 53, 10, 0, 0);
+        int intLength = kept.size() - places;
+        String integerPart = "";
+        String fractionPart = "";
+        if (intLength > 0) integerPart = IO.cut(kept, intLength);
+        else {
+
+            integerPart = "0";
+            fractionPart = IO.repeat('0', 0 - intLength);
+        }
+        if (intLength < kept.size()) {
+            int start = intLength;
+            if (start < 0) start = 0;
+            fractionPart = fractionPart + IO.drop(kept, start);
+        }
+        if (fractionPart.size() < places)
+            fractionPart = fractionPart + IO.repeat('0', places - fractionPart.size());
+        if (places == 0) {
+            if (alternate == 1) return integerPart + ".";
+            return integerPart;
+        }
+        return integerPart + "." + fractionPart;
+    }
+
+    static String scientificBody(String digits, int point, int places, int upper, int alternate) {
+        String kept = IO.roundDigits(digits, places + 1, 53, 10, 0, 0);
+        int exponent = point - 1;
+
+        if (kept.size() > places + 1) {
+            kept = IO.cut(kept, places + 1);
+            exponent = exponent + 1;
+        }
+        if (kept.size() < places + 1)
+            kept = kept + IO.repeat('0', places + 1 - kept.size());
+        String head = IO.cut(kept, 1);
+        String tail = IO.drop(kept, 1);
+        String mark = "e";
+        if (upper == 1) mark = "E";
+        String body = head;
+        if (places > 0) body = body + "." + tail;
+        else if (alternate == 1) body = body + ".";
+        return body + mark + IO.exponentText(exponent, 1);
+    }
+
+    static String generalBody(String digits, int point, int places, int upper, int alternate) {
+
+        String probe = IO.roundDigits(digits, places, 53, 10, 0, 0);
+        int exponent = point - 1;
+        if (probe.size() > places) exponent = exponent + 1;
+        String body = "";
+        if (exponent < -4 || exponent >= places)
+            body = IO.scientificBody(digits, point, places - 1, upper, alternate);
+        else body = IO.fixedBody(digits, point, places - 1 - exponent, alternate);
+        if (alternate == 1) return body;
+        return IO.stripTrailingZeros(body);
+    }
+
+    static String hexFloatBody(double value, int precision, int upper, int alternate) {
+        String mark = "p";
+        if (upper == 1) mark = "P";
+        if (value == 0.0) {
+
+            String zeros = "";
+            if (precision > 0) zeros = "." + IO.repeat('0', precision);
+            else if (alternate == 1) zeros = ".";
+            return "0" + zeros + mark + "+0";
+        }
+        double mantissa = value;
+        int scale = 0;
+        while (mantissa >= 9007199254740992.0) {
+            mantissa = mantissa / 2.0;
+            scale = scale + 1;
+        }
+        while (mantissa < 4503599627370496.0) {
+            mantissa = mantissa * 2.0;
+            scale = scale - 1;
+        }
+        long bits = (long)mantissa;
+        long fraction = bits - 4503599627370496l;
+        int exponent = scale + 52;
+        int lead = 1;
+
+        if (exponent < -1022) {
+            int shift = -1022 - exponent;
+            long raw = bits;
+            for (int step = 0; step < shift; step = step + 1) raw = raw / 2;
+            fraction = raw;
+            exponent = -1022;
+            lead = 0;
+        }
+        String tail = IO.leftPadZeros(IO.unsignedDigits(fraction, 16, upper), 13);
+        int places = precision;
+        if (places < 0) {
+
+            while (tail.size() > 0 && tail[tail.size() - 1] == '0')
+                tail = IO.cut(tail, tail.size() - 1);
+        } else {
+            if (places < 13) {
+                String kept = IO.roundDigits(tail, places, 56, 16, upper, 1);
+
+                if (kept.size() > places) {
+                    kept = IO.repeat('0', places);
+                    lead = lead + 1;
+                }
+                tail = kept;
+            }
+            if (tail.size() < places) tail = tail + IO.repeat('0', places - tail.size());
+        }
+        String head = IO.digitChar(lead, upper);
+        if (tail.size() > 0) head = head + "." + tail;
+        return head + mark + IO.exponentText(exponent, 0);
+    }
+
+    static String exponentText(int exponent, int wide) {
+        String sign = "+";
+        int magnitude = exponent;
+        if (exponent < 0) {
+            sign = "-";
+            magnitude = 0 - exponent;
+        }
+        String digits = IO.unsignedDecimal((long)magnitude);
+        if (wide == 1 && digits.size() < 2) digits = "0" + digits;
+        return sign + digits;
+    }
+
+    static String padNumber(String sign, String prefix, String body, int width, int left, int zero) {
+        int total = sign.size() + prefix.size() + body.size();
+        if (width <= total) return sign + prefix + body;
+        int count = width - total;
+        if (left == 1) return sign + prefix + body + IO.repeat(' ', count);
+        if (zero == 1) return sign + prefix + IO.repeat('0', count) + body;
+        return IO.repeat(' ', count) + sign + prefix + body;
+    }
+
+    static String padText(String body, int width, int left) {
+        if (width <= body.size()) return body;
+        int count = width - body.size();
+        if (left == 1) return body + IO.repeat(' ', count);
+        return IO.repeat(' ', count) + body;
+    }
+
+    static String leftPadZeros(String body, int width) {
+        if (width <= body.size()) return body;
+        return IO.repeat('0', width - body.size()) + body;
+    }
+
+    static String signedDecimal(long value) {
+        if (value == -9223372036854775807l - 1l) return "9223372036854775808";
+        return IO.unsignedDecimal(0l - value);
+    }
+
+    static String unsignedDigits(long value, int base, int upper) {
+        if (base == 10) return IO.unsignedDecimal(value);
+        String digits = "";
+        if (value == 0l) return "0";
+        if (base == 16) {
+            int count = 0;
+            long shifted = value;
+            while (count < 16 && shifted != 0l) {
+                digits += IO.digitChar((int)(shifted & 15l), upper);
+                shifted = shifted >> 4;
+                count = count + 1;
+            }
+            return IO.reverse(digits);
+        }
+
+        int count = 0;
+        long shifted = value;
+        while (count < 21 && shifted != 0l) {
+            digits += IO.digitChar((int)(shifted & 7l), upper);
+            shifted = shifted >> 3;
+            count = count + 1;
+        }
+        if (shifted != 0l) digits += IO.digitChar((int)(shifted & 1l), upper);
+        return IO.reverse(digits);
+    }
+
+    static String unsignedDecimal(long value) {
+        if (value == 0l) return "0";
+        String digits = "";
+        long high = (value >> 32) & 4294967295l;
+        long low = value & 4294967295l;
+        while (high != 0l || low != 0l) {
+            long quotient = high / 10l;
+            long remainder = high - quotient * 10l;
+            long current = remainder * 4294967296l + low;
+            long digit = current % 10l;
+            digits += IO.digitChar((int)digit, 0);
+            low = current / 10l;
+            high = quotient;
+        }
+        return IO.reverse(digits);
+    }
+
+    static String digitChar(int value, int upper) {
+        String digit = "";
+        if (value < 10) {
+            digit += (char)(48 + value);
+            return digit;
+        }
+        if (upper == 1) digit += (char)(55 + value);
+        else digit += (char)(87 + value);
+        return digit;
+    }
+
+    static String charToString(char character) {
+        String text = "";
+        text += character;
+        return text;
+    }
+
+    static String repeat(char character, int count) {
+        String text = "";
+        int i = 0;
+        while (i < count) {
+            text += character;
+            i = i + 1;
+        }
+        return text;
+    }
+
+    static String reverse(String text) {
+        String reversed = "";
+        int i = text.size();
+        while (i > 0) {
+            i = i - 1;
+            reversed += text[i];
+        }
+        return reversed;
+    }
+
+    static String cut(String text, int length) {
+        if (length >= text.size()) return text;
+        if (length <= 0) return "";
+        String head = "";
+        int i = 0;
+        while (i < length) {
+            head += text[i];
+            i = i + 1;
+        }
+        return head;
+    }
+
+    static String drop(String text, int count) {
+        if (count <= 0) return text;
+        String rest = "";
+        int i = count;
+        while (i < text.size()) {
+            rest += text[i];
+            i = i + 1;
+        }
+        return rest;
+    }
+
+    static int markerIndex(String text) {
+        int i = 0;
+        while (i < text.size()) {
+            if (text[i] == 'e' || text[i] == 'E' || text[i] == 'p' || text[i] == 'P') return i;
+            i = i + 1;
+        }
+        return text.size();
+    }
+
+    static String stripTrailingZeros(String text) {
+        int point = -1;
+        int i = 0;
+        while (i < text.size()) {
+            if (text[i] == '.') point = i;
+            i = i + 1;
+        }
+        if (point < 0) return text;
+        return IO.trimFraction(text, point);
+    }
+
+    static String trimFraction(String text, int point) {
+        int marker = IO.markerIndex(text);
+        int last = point + 1;
+        int scan = point + 1;
+        while (scan < marker) {
+            if (text[scan] != '0') last = scan + 1;
+            scan = scan + 1;
+        }
+        String tail = "";
+        int j = marker;
+        while (j < text.size()) {
+            tail += text[j];
+            j = j + 1;
+        }
+        if (last == point + 1) return IO.cut(text, point) + tail;
+        return IO.cut(text, last) + tail;
+    }
+
+    static double powerOfTen(int exponent) {
+        double value = 1.0;
+        int i = 0;
+        if (exponent >= 0) {
+            while (i < exponent) {
+                value = value * 10.0;
+                i = i + 1;
+            }
+        } else {
+            while (i > exponent) {
+                value = value / 10.0;
+                i = i - 1;
+            }
+        }
+        return value;
+    }
+
+    static double powerOfTwo(int exponent) {
+        double value = 1.0;
+        int i = 0;
+        if (exponent >= 0) {
+            while (i < exponent) {
+                value = value * 2.0;
+                i = i + 1;
+            }
+        } else {
+            while (i > exponent) {
+                value = value / 2.0;
+                i = i - 1;
+            }
+        }
+        return value;
+    }
+
+    static int isDigitCode(int code) {
+        if (code >= 48 && code <= 57) return 1;
+        return 0;
+    }
+
+    static int isHexDigitCode(int code) {
+        if (code >= 48 && code <= 57) return 1;
+        if (code >= 97 && code <= 102) return 1;
+        if (code >= 65 && code <= 70) return 1;
+        return 0;
+    }
+
+    static int isSpaceCode(int code) {
+        if (code == 32 || code == 9 || code == 10 || code == 11 || code == 12 || code == 13) return 1;
+        return 0;
+    }
+
+    static int digitValue(int code) {
+        if (code >= 48 && code <= 57) return code - 48;
+        if (code >= 97 && code <= 102) return code - 87;
+        if (code >= 65 && code <= 70) return code - 55;
+        return -1;
+    }
+
+    static int scanText(String text, int fromInput, String format, Array targets) {
+        String buffer = text;
+        Refer bufferRef = buffer;
+        int position = 0;
+        Refer positionRef = position;
+        int targetCount = targets.size();
+        int targetIndex = 0;
+        int conversions = 0;
+        int suppressed = 0;
+        int i = 0;
+
+        while (i < format.size()) {
+            int code = (int)format[i];
+            if (IO.isSpaceCode(code) == 1) {
+
+                while (i < format.size() && IO.isSpaceCode((int)format[i]) == 1)
+                    i = i + 1;
+                IO.skipSpace(buffer, fromInput, positionRef, bufferRef);
+                buffer = (String)bufferRef;
+            } else if (format[i] != '%') {
+
+                int actual = IO.peek(buffer, fromInput, positionRef, bufferRef);
+                buffer = (String)bufferRef;
+                if (actual != code)
+                    throw new ArgumentException("IO.strScanf: the text does not match the literal part of the format");
+                (int)positionRef = (int)positionRef + 1;
+            } else {
+                i = i + 1;
+
+                suppressed = 0;
+                if (i < format.size() && format[i] == '*') {
+                    suppressed = 1;
+                    i = i + 1;
+                }
+                int width = 0;
+                while (i < format.size() && IO.isDigitCode((int)format[i]) == 1) {
+                    width = width * 10 + ((int)format[i] - 48);
+                    i = i + 1;
+                }
+                int length = 0;
+                if (i < format.size() && format[i] == 'l') {
+                    length = 1;
+                    i = i + 1;
+                    if (i < format.size() && format[i] == 'l') {
+                        length = 2;
+                        i = i + 1;
+                    }
+                }
+                if (i >= format.size())
+                    throw new ArgumentException("IO.strScanf: the format ends with '%'");
+                char kind = format[i];
+                i = i + 1;
+
+                if (kind == '%') {
+                    if (suppressed == 1)
+                        throw new ArgumentException("IO.strScanf: \"%*\" cannot be used with \"%\"");
+                    int actual = IO.peek(buffer, fromInput, positionRef, bufferRef);
+                    buffer = (String)bufferRef;
+                    if (actual != 37)
+                        throw new ArgumentException("IO.strScanf: the text does not contain the literal '%'");
+                    (int)positionRef = (int)positionRef + 1;
+                } else {
+                    if (suppressed == 0 && targetIndex >= targetCount)
+                        throw new ArgumentException("IO.strScanf: not enough Refer arguments for the format");
+
+                    if (kind == 'c') {
+
+                        int actual = IO.peek(buffer, fromInput, positionRef, bufferRef);
+                        buffer = (String)bufferRef;
+                        if (actual < 0)
+                            throw new ArgumentException("IO.strScanf: the input ended before the format was complete");
+                        (int)positionRef = (int)positionRef + 1;
+                        if (suppressed == 0) {
+                            Refer target = targets[targetIndex];
+                            (char)target = (char)actual;
+                            targetIndex = targetIndex + 1;
+                        }
+                    } else if (kind == 's') {
+                        IO.skipSpace(buffer, fromInput, positionRef, bufferRef);
+                        buffer = (String)bufferRef;
+
+                        String token = IO.takeRun(buffer, fromInput, positionRef, bufferRef, 4, width);
+                        if (token.size() == 0)
+                            throw new ArgumentException("IO.strScanf: the input cannot be converted with the format");
+                        if (suppressed == 0) {
+                            Refer target = targets[targetIndex];
+                            (String)target = token;
+                            targetIndex = targetIndex + 1;
+                        }
+                    } else if (kind == 'f' || kind == 'e' || kind == 'E' || kind == 'g' ||
+                        kind == 'G' || kind == 'a' || kind == 'A') {
+                        IO.skipSpace(buffer, fromInput, positionRef, bufferRef);
+                        buffer = (String)bufferRef;
+                        int negative = IO.takeSign(buffer, fromInput, positionRef, bufferRef);
+                        buffer = (String)bufferRef;
+                        String token = IO.takeRun(buffer, fromInput, positionRef, bufferRef, 5, 0);
+
+                        int used = IO.numberPrefix(token);
+                        if (used < token.size()) {
+                            (int)positionRef = (int)positionRef - (token.size() - used);
+                            token = IO.cut(token, used);
+                        }
+                        if (token.size() == 0)
+                            throw new ArgumentException("IO.strScanf: the input cannot be converted with the format");
+                        double value = IO.toDouble(token);
+                        if (negative == 1) value = 0.0 - value;
+                        if (suppressed == 0) {
+                            Refer target = targets[targetIndex];
+                            (double)target = value;
+                            targetIndex = targetIndex + 1;
+                        }
+                    } else if (kind == 'd' || kind == 'u' || kind == 'o' || kind == 'x' ||
+                        kind == 'X') {
+                        IO.skipSpace(buffer, fromInput, positionRef, bufferRef);
+                        buffer = (String)bufferRef;
+                        int negative = IO.takeSign(buffer, fromInput, positionRef, bufferRef);
+                        buffer = (String)bufferRef;
+                        int base = 10;
+                        int digitClass = 1;
+                        if (kind == 'o') {
+                            base = 8;
+                            digitClass = 3;
+                        } else if (kind == 'x' || kind == 'X') {
+                            base = 16;
+                            digitClass = 2;
+                        }
+                        String token = "";
+                        if (base == 16) {
+
+                            int first = IO.peek(buffer, fromInput, positionRef, bufferRef);
+                            buffer = (String)bufferRef;
+                            if (first == 48) {
+                                (int)positionRef = (int)positionRef + 1;
+                                int second = IO.peek(buffer, fromInput, positionRef, bufferRef);
+                                buffer = (String)bufferRef;
+                                if (second == 120 || second == 88) {
+                                    int ahead = (int)positionRef + 1;
+                                    Refer aheadRef = ahead;
+                                    int after = IO.peek(buffer, fromInput, aheadRef, bufferRef);
+                                    buffer = (String)bufferRef;
+                                    if (after >= 0 && IO.isHexDigitCode(after) == 1)
+                                        (int)positionRef = (int)positionRef + 1;
+                                    else token = "0";
+                                } else token = "0";
+                            }
+                        }
+                        token = token + IO.takeRun(buffer, fromInput, positionRef, bufferRef, digitClass, 0);
+                        if (token.size() == 0)
+                            throw new ArgumentException("IO.strScanf: the input cannot be converted with the format");
+                        long value = IO.toLong(token, base);
+                        if (negative == 1) value = 0l - value;
+
+                        if (suppressed == 0) {
+                            Refer target = targets[targetIndex];
+                            if (length == 0) (int)target = (int)value;
+                            else (long)target = value;
+                            targetIndex = targetIndex + 1;
+                        }
+                    } else {
+                        throw new ArgumentException("IO.strScanf: unsupported conversion \"%" +
+                            IO.charToString(kind) + "\", see docs/io_format.md");
+                    }
+                    if (suppressed == 0) conversions = conversions + 1;
+                }
+            }
+        }
+        if (targetIndex != targetCount)
+            throw new ArgumentException("IO.strScanf: more Refer arguments than conversions in the format");
+
+        if (fromInput == 1) IO.pushBack(IO.drop((String)bufferRef, (int)positionRef));
+        return conversions;
+    }
+
+    static int peek(String buffer, int fromInput, Refer positionRef, Refer bufferRef) {
+        int position = (int)positionRef;
+        if (position >= 0 && position < buffer.size()) {
+
+            int value = (int)buffer[position];
+            if (value < 0) value = value + 256;
+            return value;
+        }
+        if (fromInput == 0) return -1;
+        int c = IO.getChar();
+        if (c < 0) return -1;
+        (String)bufferRef = buffer + IO.charToString((char)c);
+        return c;
+    }
+
+    static void skipSpace(String buffer, int fromInput, Refer positionRef, Refer bufferRef) {
+        String current = buffer;
+        int c = IO.peek(current, fromInput, positionRef, bufferRef);
+        while (c >= 0 && IO.isSpaceCode(c) == 1) {
+            (int)positionRef = (int)positionRef + 1;
+            current = (String)bufferRef;
+            c = IO.peek(current, fromInput, positionRef, bufferRef);
+        }
+    }
+
+    static int takeSign(String buffer, int fromInput, Refer positionRef, Refer bufferRef) {
+        int c = IO.peek(buffer, fromInput, positionRef, bufferRef);
+        if (c == 45) {
+            (int)positionRef = (int)positionRef + 1;
+            return 1;
+        }
+        if (c == 43) (int)positionRef = (int)positionRef + 1;
+        return 0;
+    }
+
+    static String takeRun(String buffer, int fromInput, Refer positionRef, Refer bufferRef,
+                          int classId, int limit) {
+        String token = "";
+        String current = buffer;
+        int c = IO.peek(current, fromInput, positionRef, bufferRef);
+        current = (String)bufferRef;
+        while (c >= 0 && IO.inClass(classId, c) == 1 && (limit == 0 || token.size() < limit)) {
+            token += (char)c;
+            (int)positionRef = (int)positionRef + 1;
+            current = (String)bufferRef;
+            c = IO.peek(current, fromInput, positionRef, bufferRef);
+            current = (String)bufferRef;
+        }
+        return token;
+    }
+
+    static int inClass(int classId, int code) {
+        if (classId == 1) return IO.isDigitCode(code);
+        if (classId == 2) return IO.isHexDigitCode(code);
+        if (classId == 3) {
+            if (code >= 48 && code <= 55) return 1;
+            return 0;
+        }
+        if (classId == 4) {
+            if (IO.isSpaceCode(code) == 1) return 0;
+            return 1;
+        }
+        if (IO.isDigitCode(code) == 1) return 1;
+        if (IO.isHexDigitCode(code) == 1) return 1;
+        if (code == 46 || code == 43 || code == 45) return 1;
+        if (code == 101 || code == 69 || code == 120 || code == 88 || code == 112 || code == 80)
+            return 1;
+        return 0;
+    }
+
+    static long toLong(String digits, int base) {
+        long value = 0l;
+        int i = 0;
+        while (i < digits.size()) {
+            int digit = IO.digitValue((int)digits[i]);
+            if (digit < 0 || digit >= base)
+                throw new ArgumentException("IO.strScanf: the input cannot be converted with the format");
+            value = value * (long)base + (long)digit;
+            i = i + 1;
+        }
+        return value;
+    }
+
+    static int numberPrefix(String token) {
+        int size = token.size();
+        int i = 0;
+        int digits = 0;
+        if (size >= 2 && token[0] == '0' && (token[1] == 'x' || token[1] == 'X')) {
+
+            i = 2;
+            while (i < size && IO.isHexDigitCode((int)token[i]) == 1) {
+                i = i + 1;
+                digits = digits + 1;
+            }
+            if (i < size && token[i] == '.') {
+                int j = i + 1;
+                int fraction = 0;
+                while (j < size && IO.isHexDigitCode((int)token[j]) == 1) {
+                    j = j + 1;
+                    fraction = fraction + 1;
+                }
+                if (fraction > 0 || digits > 0) {
+                    i = j;
+                    digits = digits + fraction;
+                } else {
+
+                    return 1;
+                }
+            }
+
+            if (digits == 0) return 1;
+            if (i < size && (token[i] == 'p' || token[i] == 'P')) {
+                int j = i + 1;
+                if (j < size && (token[j] == '+' || token[j] == '-')) j = j + 1;
+                int exponent = 0;
+                while (j < size && IO.isDigitCode((int)token[j]) == 1) {
+                    j = j + 1;
+                    exponent = exponent + 1;
+                }
+
+                if (exponent > 0) i = j;
+            }
+            return i;
+        }
+
+        while (i < size && IO.isDigitCode((int)token[i]) == 1) {
+            i = i + 1;
+            digits = digits + 1;
+        }
+        if (i < size && token[i] == '.') {
+            int j = i + 1;
+            while (j < size && IO.isDigitCode((int)token[j]) == 1) {
+                j = j + 1;
+                digits = digits + 1;
+            }
+
+            if (digits > 0) i = j;
+        }
+        if (digits == 0) return 0;
+        if (i < size && (token[i] == 'e' || token[i] == 'E')) {
+            int j = i + 1;
+            if (j < size && (token[j] == '+' || token[j] == '-')) j = j + 1;
+            int exponent = 0;
+            while (j < size && IO.isDigitCode((int)token[j]) == 1) {
+                j = j + 1;
+                exponent = exponent + 1;
+            }
+            if (exponent > 0) i = j;
+        }
+        return i;
+    }
+
+    static double toDouble(String token) {
+        int i = 0;
+        double value = 0.0;
+        if (token.size() > 2 && token[0] == '0' && (token[1] == 'x' || token[1] == 'X')) {
+            i = 2;
+            double scale = 1.0;
+            while (i < token.size() && IO.isHexDigitCode((int)token[i]) == 1) {
+                value = value * 16.0 + (double)IO.digitValue((int)token[i]);
+                i = i + 1;
+            }
+            if (i < token.size() && token[i] == '.') {
+                i = i + 1;
+                while (i < token.size() && IO.isHexDigitCode((int)token[i]) == 1) {
+                    scale = scale / 16.0;
+                    value = value + (double)IO.digitValue((int)token[i]) * scale;
+                    i = i + 1;
+                }
+            }
+            int exponent = IO.takeExponent(token, i, 112, 80);
+            return value * IO.powerOfTwo(exponent);
+        }
+
+        long mantissa = 0l;
+        int scale = 0;
+        int digits = 0;
+        while (i < token.size() && IO.isDigitCode((int)token[i]) == 1) {
+
+            if (mantissa != 0l || token[i] != '0') {
+                if (digits < 18) {
+                    mantissa = mantissa * 10l + (long)((int)token[i] - 48);
+                    digits = digits + 1;
+                } else scale = scale + 1;
+            }
+            i = i + 1;
+        }
+        if (i < token.size() && token[i] == '.') {
+            i = i + 1;
+            while (i < token.size() && IO.isDigitCode((int)token[i]) == 1) {
+                if (mantissa == 0l && token[i] == '0') {
+
+                    scale = scale - 1;
+                } else if (digits < 18) {
+                    mantissa = mantissa * 10l + (long)((int)token[i] - 48);
+                    digits = digits + 1;
+                    scale = scale - 1;
+                }
+                i = i + 1;
+            }
+        }
+        scale = scale + IO.takeExponent(token, i, 101, 69);
+        return IO.scaledMantissa(mantissa, scale);
+    }
+
+    static double scaledMantissa(long mantissa, int scale) {
+        double value = (double)mantissa;
+        double chunk = IO.powerOfTenDouble(18);
+        int rest = scale;
+        while (rest > 22) {
+            value = value * chunk;
+            rest = rest - 18;
+        }
+        while (rest < -22) {
+            value = value / chunk;
+            rest = rest + 18;
+        }
+        if (rest > 0) return value * IO.powerOfTenDouble(rest);
+        if (rest < 0) return value / IO.powerOfTenDouble(0 - rest);
+        return value;
+    }
+
+    static double powerOfTenDouble(int exponent) {
+        double value = 1.0;
+        int i = 0;
+        while (i < exponent) {
+            value = value * 10.0;
+            i = i + 1;
+        }
+        return value;
+    }
+
+    static int takeExponent(String token, int position, int marker, int upper) {
+        int i = position;
+        if (i >= token.size()) return 0;
+        if (token[i] != (char)marker && token[i] != (char)upper) return 0;
+        i = i + 1;
+        int negative = 0;
+        if (i < token.size() && token[i] == '-') {
+            negative = 1;
+            i = i + 1;
+        } else if (i < token.size() && token[i] == '+') i = i + 1;
+        int exponent = 0;
+        while (i < token.size() && IO.isDigitCode((int)token[i]) == 1) {
+            exponent = exponent * 10 + ((int)token[i] - 48);
+            i = i + 1;
+        }
+        if (negative == 1) return 0 - exponent;
+        return exponent;
+    }
+}

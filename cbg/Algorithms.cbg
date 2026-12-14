@@ -1,0 +1,1624 @@
+// MIT License
+//
+// Copyright (c) 2027 Cabbagelang Studio
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+package cbg;
+
+class Algorithms() {
+
+    static void swap(Refer first, Refer second) {
+        long kind = first.typeId();
+        if (kind == 0l || second.typeId() != kind)
+            throw new TypeException("Algorithms.swap: the two references are bound to different types");
+        long size = first.slotSize();
+        if (size <= 0l || second.slotSize() != size)
+            throw new TypeException("Algorithms.swap: the two references are bound to different types");
+        long space = Algorithms.exchangeBuffer(size);
+        long left = Unsafe.addressOf(first);
+        long right = Unsafe.addressOf(second);
+        Unsafe.syscall_C("memcpy", Types.ptr, space, Types.ptr, left, Types.size, size);
+        Unsafe.syscall_C("memcpy", Types.ptr, left, Types.ptr, right, Types.size, size);
+        Unsafe.syscall_C("memcpy", Types.ptr, right, Types.ptr, space, Types.size, size);
+    }
+
+    private static long exchangeSpace = 0l;
+    private static long exchangeCapacity = 0l;
+
+    private static long exchangeBuffer(long size) {
+        if (Algorithms.exchangeSpace != 0l && Algorithms.exchangeCapacity >= size)
+            return Algorithms.exchangeSpace;
+        if (Algorithms.exchangeSpace != 0l)
+            Unsafe.syscall_C("free", Types.ptr, Algorithms.exchangeSpace);
+        long space = Unsafe.syscall_C("malloc", Types.size, size);
+        if (space == 0l)
+            throw new SystemException("Algorithms.swap: cannot allocate the exchange buffer");
+        Algorithms.exchangeSpace = space;
+        Algorithms.exchangeCapacity = size;
+        return space;
+    }
+
+    static void sort(Iterator first, Iterator last, Function cmp = null) {
+        Array values = Array.Array();
+        Iterator cursor = first;
+        while (cursor != last) {
+            values.push_back(cursor.get());
+            cursor = cursor.next();
+        }
+        int count = values.size();
+
+        if (count < 2) return;
+
+        Array arguments = Array.Array(0.0, 0.0);
+
+        Array scratch = Array.Array(0);
+
+        for (int root = count / 2 - 1; root >= 0; root = root - 1)
+            Algorithms.siftDown(values, root, count, cmp, arguments, scratch);
+        for (int end = count - 1; end > 0; end = end - 1) {
+            Algorithms.exchange(values, scratch, 0, end);
+            Algorithms.siftDown(values, 0, end, cmp, arguments, scratch);
+        }
+
+        cursor = first;
+        for (int i = 0; i < count; i = i + 1) {
+            if (cursor.set(values[i]) != 0)
+                throw new SystemException("Algorithms.sort: the container cannot be written");
+            cursor = cursor.next();
+        }
+    }
+
+    private static void siftDown(Array values, int start, int count, Function cmp, Array arguments, Array scratch) {
+
+        int root = start;
+        while (true) {
+            int child = root * 2 + 1;
+            if (child >= count) return;
+            int picked = child;
+            int right = child + 1;
+            if (right < count && Algorithms.before(values[child], values[right], cmp, arguments))
+                picked = right;
+            if (!Algorithms.before(values[root], values[picked], cmp, arguments)) return;
+            Algorithms.exchange(values, scratch, root, picked);
+            root = picked;
+        }
+    }
+
+    private static void exchange(Array values, Array scratch, int first, int second) {
+        scratch[0] = values[first];
+        values[first] = values[second];
+        values[second] = scratch[0];
+    }
+
+    private static bool before(Generic left, Generic right, Function cmp, Array arguments) {
+        if (cmp == null) {
+
+            return Algorithms.order(left, right) < 0;
+        }
+        double first = Generic.toDouble(left);
+        double second = Generic.toDouble(right);
+
+        arguments[0] = first;
+        arguments[1] = second;
+        return (int)cmp.invoke(arguments) != 0;
+    }
+
+    static int order(Generic left, Generic right) {
+        if (Algorithms.integralBox(left) && Algorithms.integralBox(right)) {
+            long first = Generic.toLong(left);
+            long second = Generic.toLong(right);
+            if (first < second) return -1;
+            if (first > second) return 1;
+            return 0;
+        }
+        double first = Generic.toDouble(left);
+        double second = Generic.toDouble(right);
+
+        if (first != first || second != second)
+            throw new TypeException("Algorithms: a value that is not a number has no place in an order of numbers");
+        if (first < second) return -1;
+        if (first > second) return 1;
+        return 0;
+    }
+
+    private static bool integralBox(Generic value) {
+        long kind = Generic.typeOf(value);
+        if (kind == Types.int || kind == Types.long || kind == Types.short) return true;
+        if (kind == Types.char || kind == Types.byte || kind == Types.bool) return true;
+        return false;
+    }
+
+    static int popcount(long value) {
+        long rest = value;
+        int count = 0;
+        while (rest != 0) {
+            rest = rest & (rest - 1);
+            count = count + 1;
+        }
+        return count;
+    }
+
+    static int clz(long value) {
+        long rest = value;
+        if (rest == 0) return 64;
+        int count = 0;
+        while (rest > 0) {
+            rest = rest << 1;
+            count = count + 1;
+        }
+        return count;
+    }
+
+    static int ctz(long value) {
+        long rest = value;
+        if (rest == 0) return 64;
+        int count = 0;
+        while ((rest & 1) == 0) {
+            rest = rest >> 1;
+            count = count + 1;
+        }
+        return count;
+    }
+
+    static int bitWidth(long value) {
+        return 64 - Algorithms.clz(value);
+    }
+
+    static long rotl(long value, int count) {
+        int shift = count % 64;
+        if (shift < 0) shift = shift + 64;
+        if (shift == 0) return value;
+
+        return Algorithms.rotr(value, 64 - shift);
+    }
+
+    static long rotr(long value, int count) {
+        int shift = count % 64;
+        if (shift < 0) shift = shift + 64;
+        if (shift == 0) return value;
+        long carried = value >> shift;
+        long mask = 9223372036854775807 >> (shift - 1);
+        long wrapped = value << (64 - shift);
+        return (carried & mask) | wrapped;
+    }
+}
+
+cast String : long {
+    if (source == 0) return "0";
+    long rest = source;
+    if (rest > 0) rest = 0 - rest;
+    String reversed = "";
+    while (rest != 0) {
+        reversed += "0123456789"[0 - (int)(rest % 10)];
+        rest = rest / 10;
+    }
+    String text = "";
+    if (source < 0) text += "-";
+    int position = reversed.size();
+    while (position > 0) {
+        position = position - 1;
+        text += reversed[position];
+    }
+    return text;
+}
+
+cast String : int {
+    return (String)(long)source;
+}
+
+cast String : short {
+    return (String)(long)source;
+}
+
+cast String : byte {
+    return (String)(long)source;
+}
+
+cast String : float {
+    return (String)(double)source;
+}
+
+cast String : char {
+    String text = "";
+    text += source;
+    return text;
+}
+
+cast String : bool {
+    if (source) return "true";
+    return "false";
+}
+
+cast String : double {
+
+    if (source != source) return "nan";
+    String text = "";
+    double value = source;
+
+    if (value < 0.0 || (value == 0.0 && 1.0 / value < 0.0)) {
+        text = "-";
+        value = 0.0 - value;
+    }
+
+    double gap = value - value;
+    if (value != 0.0 && gap != gap) return text + "inf";
+    if (value == 0.0) return text + "0";
+    if (value >= 1000000000000000000.0 || value < 0.000001) {
+        int exponent = 0;
+        while (value >= 10.0) {
+            value = value / 10.0;
+            exponent = exponent + 1;
+        }
+        while (value < 1.0) {
+            value = value * 10.0;
+            exponent = exponent - 1;
+        }
+
+        if (value >= 9.9999995) {
+            value = 1.0;
+            exponent = exponent + 1;
+        }
+        return text + (String)value + "e" + (String)exponent;
+    }
+    long whole = (long)value;
+    long fraction = (long)((value - (double)whole) * 1000000.0 + 0.5);
+    if (fraction >= 1000000) {
+        whole = whole + 1;
+        fraction = fraction - 1000000;
+    }
+    if (fraction == 0) return text + (String)whole;
+    String digits = (String)fraction;
+    String padded = "";
+    int missing = 6 - digits.size();
+    while (missing > 0) {
+        padded += "0";
+        missing = missing - 1;
+    }
+    padded += digits;
+
+    int end = padded.size();
+    while (end > 0 && padded[end - 1] == '0') end = end - 1;
+    text += (String)whole;
+    text += ".";
+    int written = 0;
+    while (written < end) {
+        text += padded[written];
+        written = written + 1;
+    }
+    return text;
+}
+
+class Deque() {
+
+    private Array slots;
+
+    private int head;
+
+    private int count;
+
+    private Generic blank;
+
+    void __init__() {
+        self.slots = Array.Array();
+        self.head = 0;
+        self.count = 0;
+        self.blank = null;
+    }
+
+    int size() {
+        return self.count;
+    }
+
+    bool empty() {
+        return self.count == 0;
+    }
+
+    int capacity() {
+        return self.slots.size();
+    }
+
+    void clear() {
+        for (int i = 0; i < self.count; i = i + 1)
+            self.slots[self.place(i)] = self.blank;
+        self.head = 0;
+        self.count = 0;
+    }
+
+    Deque operator=(Deque other) {
+        Deque target = new Deque();
+        if (other == null) return target;
+        target.slots = other.slots;
+        target.head = other.head;
+        target.count = other.count;
+        return target;
+    }
+
+    Generic at(int index) {
+        if (index < 0 || index >= self.count)
+            throw new RangeException("Deque.at: the deque holds no element at that position");
+        return self.slots[self.place(index)];
+    }
+
+    Generic front() {
+        if (self.count == 0)
+            throw new RangeException("Deque.front: the deque is empty");
+        return self.slots[self.head];
+    }
+
+    Generic back() {
+        if (self.count == 0)
+            throw new RangeException("Deque.back: the deque is empty");
+        return self.slots[self.place(self.count - 1)];
+    }
+
+    void pushBack(Generic value) {
+        self.grow();
+        self.slots[self.place(self.count)] = value;
+        self.count = self.count + 1;
+    }
+
+    void pushFront(Generic value) {
+        self.grow();
+        if (self.head == 0) self.head = self.slots.size() - 1;
+        else self.head = self.head - 1;
+        self.slots[self.head] = value;
+        self.count = self.count + 1;
+    }
+
+    void popBack() {
+        if (self.count == 0)
+            throw new RangeException("Deque.popBack: the deque is empty");
+        self.slots[self.place(self.count - 1)] = self.blank;
+        self.count = self.count - 1;
+        if (self.count == 0) self.head = 0;
+    }
+
+    void popFront() {
+        if (self.count == 0)
+            throw new RangeException("Deque.popFront: the deque is empty");
+        self.slots[self.head] = self.blank;
+        self.count = self.count - 1;
+        if (self.count == 0) self.head = 0;
+        else if (self.head + 1 >= self.slots.size()) self.head = 0;
+        else self.head = self.head + 1;
+    }
+
+    private int place(int index) {
+        int position = self.head + index;
+        if (position >= self.slots.size()) position = position - self.slots.size();
+        return position;
+    }
+
+    private void grow() {
+        if (self.count < self.slots.size()) return;
+        int ring = self.slots.size();
+        int wider = ring * 2;
+        if (wider < 4) wider = 4;
+        Array fresh = Array.Array();
+        fresh.reserve(wider);
+        for (int i = 0; i < self.count; i = i + 1)
+            fresh.push_back(self.slots[self.place(i)]);
+        for (int i = self.count; i < wider; i = i + 1)
+            fresh.push_back(self.blank);
+        self.slots = fresh;
+        self.head = 0;
+    }
+
+    Generic __element_at(int index) {
+        return self.at(index);
+    }
+
+    Generic __iterator_at(int index) {
+        return self.at(index);
+    }
+
+    int __iterator_set(int index, Generic value) {
+        if (index < 0 || index >= self.count) return -1;
+        self.slots[self.place(index)] = value;
+        return 0;
+    }
+}
+
+class Stack() {
+    private Deque items;
+
+    void __init__() {
+        self.items = new Deque();
+    }
+
+    int size() {
+        return self.items.size();
+    }
+
+    bool empty() {
+        return self.items.empty();
+    }
+
+    void push(Generic value) {
+        self.items.pushBack(value);
+    }
+
+    void pop() {
+        if (self.items.empty())
+            throw new RangeException("Stack.pop: the stack is empty");
+        self.items.popBack();
+    }
+
+    Generic top() {
+        if (self.items.empty())
+            throw new RangeException("Stack.top: the stack is empty");
+        return self.items.back();
+    }
+
+    void clear() {
+        self.items.clear();
+    }
+
+    Stack operator=(Stack other) {
+        Stack target = new Stack();
+        if (other == null) return target;
+        target.items = other.items;
+        return target;
+    }
+
+    Generic __iterator_at(int index) {
+        return self.items.at(self.items.size() - 1 - index);
+    }
+}
+
+class Queue() {
+    private Deque items;
+
+    void __init__() {
+        self.items = new Deque();
+    }
+
+    int size() {
+        return self.items.size();
+    }
+
+    bool empty() {
+        return self.items.empty();
+    }
+
+    void push(Generic value) {
+        self.items.pushBack(value);
+    }
+
+    void pop() {
+        if (self.items.empty())
+            throw new RangeException("Queue.pop: the queue is empty");
+        self.items.popFront();
+    }
+
+    Generic front() {
+        if (self.items.empty())
+            throw new RangeException("Queue.front: the queue is empty");
+        return self.items.front();
+    }
+
+    Generic back() {
+        if (self.items.empty())
+            throw new RangeException("Queue.back: the queue is empty");
+        return self.items.back();
+    }
+
+    void clear() {
+        self.items.clear();
+    }
+
+    Queue operator=(Queue other) {
+        Queue target = new Queue();
+        if (other == null) return target;
+        target.items = other.items;
+        return target;
+    }
+
+    Generic __iterator_at(int index) {
+        return self.items.at(index);
+    }
+}
+
+class PriorityQueue() {
+    private Array items;
+
+    private Array scratch;
+
+    void __init__() {
+        self.items = Array.Array();
+        self.scratch = Array.Array(null);
+    }
+
+    int size() {
+        return self.items.size();
+    }
+
+    bool empty() {
+        return self.items.size() == 0;
+    }
+
+    void clear() {
+        self.items.clear();
+    }
+
+    PriorityQueue operator=(PriorityQueue other) {
+        PriorityQueue target = new PriorityQueue();
+        if (other == null) return target;
+        target.items = other.items;
+        return target;
+    }
+
+    Generic __iterator_at(int index) {
+        return self.items.at(index);
+    }
+
+    void push(Generic value) {
+        self.items.push_back(value);
+        int at = self.items.size() - 1;
+        while (at > 0) {
+            int parent = (at - 1) / 2;
+            if (!self.before(self.items[at], self.items[parent])) return;
+            self.exchange(at, parent);
+            at = parent;
+        }
+    }
+
+    void pop() {
+        if (self.items.size() == 0)
+            throw new RangeException("PriorityQueue.pop: the queue is empty");
+        int last = self.items.size() - 1;
+        self.items[0] = self.items[last];
+        self.items.pop_back();
+        int length = self.items.size();
+        int at = 0;
+        while (true) {
+            int left = at * 2 + 1;
+            if (left >= length) return;
+            int least = left;
+            int right = left + 1;
+            if (right < length && self.before(self.items[right], self.items[left])) least = right;
+            if (!self.before(self.items[least], self.items[at])) return;
+            self.exchange(at, least);
+            at = least;
+        }
+    }
+
+    Generic top() {
+        if (self.items.size() == 0)
+            throw new RangeException("PriorityQueue.top: the queue is empty");
+        return self.items[0];
+    }
+
+    private void exchange(int left, int right) {
+        self.scratch[0] = self.items[left];
+        self.items[left] = self.items[right];
+        self.items[right] = self.scratch[0];
+    }
+
+    private bool before(Generic left, Generic right) {
+        return Algorithms.order(left, right) < 0;
+    }
+}
+
+class BitSet() {
+    private Array words;
+
+    private int bits;
+
+    void __init__() {
+        self.words = Array.Array();
+        self.bits = 0;
+    }
+
+    int size() {
+        return self.bits;
+    }
+
+    bool empty() {
+        return self.bits == 0;
+    }
+
+    void clear() {
+        self.words.clear();
+        self.bits = 0;
+    }
+
+    void resize(int length) {
+        if (length < 0)
+            throw new RangeException("BitSet.resize: a length cannot be negative");
+        while (self.words.size() * 64 < length) self.words.push_back(0l);
+        self.bits = length;
+        self.trim();
+    }
+
+    void set(int index) {
+        self.reach(index);
+        int at = index / 64;
+        long bit = 1l << (index % 64);
+        long word = (long)self.words[at];
+        self.words[at] = word | bit;
+    }
+
+    void reset(int index) {
+        if (index < 0 || index >= self.bits) return;
+        int at = index / 64;
+        long bit = 1l << (index % 64);
+        long word = (long)self.words[at];
+        if ((word & bit) != 0l) self.words[at] = word - bit;
+    }
+
+    void flip(int index) {
+        self.reach(index);
+        int at = index / 64;
+        long bit = 1l << (index % 64);
+        long word = (long)self.words[at];
+        if ((word & bit) != 0l) self.words[at] = word - bit;
+        else self.words[at] = word | bit;
+    }
+
+    bool test(int index) {
+        if (index < 0 || index >= self.bits) return false;
+        int at = index / 64;
+        long bit = 1l << (index % 64);
+        return ((long)self.words[at] & bit) != 0l;
+    }
+
+    int count() {
+        int total = 0;
+        for (int i = 0; i < self.words.size(); i = i + 1) {
+            long word = (long)self.words[i];
+            while (word != 0l) {
+                word = word & (word - 1l);
+                total = total + 1;
+            }
+        }
+        return total;
+    }
+
+    bool any() {
+        for (int i = 0; i < self.words.size(); i = i + 1)
+            if ((long)self.words[i] != 0l) return true;
+        return false;
+    }
+
+    private void reach(int index) {
+        if (index < 0)
+            throw new RangeException("BitSet: a bit index cannot be negative");
+        if (index < self.bits) return;
+        self.resize(index + 1);
+    }
+
+    private void trim() {
+        int needed = (self.bits + 63) / 64;
+        while (self.words.size() > needed) self.words.pop_back();
+        if (needed == 0) return;
+        int used = self.bits - (needed - 1) * 64;
+        if (used >= 64) return;
+        long keep = (1l << used) - 1l;
+        self.words[needed - 1] = (long)self.words[needed - 1] & keep;
+    }
+
+    BitSet operator&(BitSet other) {
+        int length = self.bits;
+        if (other.bits < length) length = other.bits;
+        BitSet result = new BitSet();
+        result.resize(length);
+        for (int i = 0; i < result.words.size(); i = i + 1)
+            result.words[i] = (long)self.words[i] & (long)other.words[i];
+        return result;
+    }
+
+    BitSet operator|(BitSet other) {
+        int length = self.bits;
+        if (other.bits > length) length = other.bits;
+        BitSet result = new BitSet();
+        result.resize(length);
+        for (int i = 0; i < result.words.size(); i = i + 1) {
+            long left = 0l;
+            long right = 0l;
+            if (i < self.words.size()) left = (long)self.words[i];
+            if (i < other.words.size()) right = (long)other.words[i];
+            result.words[i] = left | right;
+        }
+        return result;
+    }
+
+    BitSet operator^(BitSet other) {
+        int length = self.bits;
+        if (other.bits > length) length = other.bits;
+        BitSet result = new BitSet();
+        result.resize(length);
+        for (int i = 0; i < result.words.size(); i = i + 1) {
+            long left = 0l;
+            long right = 0l;
+            if (i < self.words.size()) left = (long)self.words[i];
+            if (i < other.words.size()) right = (long)other.words[i];
+            result.words[i] = left ^ right;
+        }
+        return result;
+    }
+
+    BitSet operator~() {
+        BitSet result = new BitSet();
+        result.resize(self.bits);
+        for (int i = 0; i < self.words.size(); i = i + 1)
+            result.words[i] = ~((long)self.words[i]);
+        result.trim();
+        return result;
+    }
+
+    BitSet operator<<(int count, int side) {
+        if (side != 0)
+            throw new ArgumentException("BitSet <<: the set has to be on the left of the shift");
+        if (count < 0)
+            throw new RangeException("BitSet <<: a shift cannot be negative");
+        BitSet result = new BitSet();
+        result.resize(self.bits);
+        for (int i = self.bits - 1 - count; i >= 0; i = i - 1)
+            if (self.test(i)) result.set(i + count);
+        return result;
+    }
+
+    BitSet operator>>(int count, int side) {
+        if (side != 0)
+            throw new ArgumentException("BitSet >>: the set has to be on the left of the shift");
+        if (count < 0)
+            throw new RangeException("BitSet >>: a shift cannot be negative");
+        BitSet result = new BitSet();
+        result.resize(self.bits);
+        for (int i = count; i < self.bits; i = i + 1)
+            if (self.test(i)) result.set(i - count);
+        return result;
+    }
+
+    bool operator==(BitSet other) {
+        if (self.bits != other.bits) return false;
+        for (int i = 0; i < self.words.size(); i = i + 1)
+            if ((long)self.words[i] != (long)other.words[i]) return false;
+        return true;
+    }
+
+    bool operator!=(BitSet other) {
+        return !(self == other);
+    }
+
+    BitSet operator=(BitSet other) {
+        BitSet target = new BitSet();
+        if (other == null) return target;
+        target.words = other.words;
+        target.bits = other.bits;
+        return target;
+    }
+
+    BitSet operator&=(BitSet other) {
+        if (self == null)
+            throw new NullPointerException("BitSet.&=: the target is null");
+        self.adopt(self & other);
+        return self;
+    }
+
+    BitSet operator|=(BitSet other) {
+        if (self == null)
+            throw new NullPointerException("BitSet.|=: the target is null");
+        self.adopt(self | other);
+        return self;
+    }
+
+    BitSet operator^=(BitSet other) {
+        if (self == null)
+            throw new NullPointerException("BitSet.^=: the target is null");
+        self.adopt(self ^ other);
+        return self;
+    }
+
+    BitSet operator<<=(int count) {
+        if (self == null)
+            throw new NullPointerException("BitSet.<<=: the target is null");
+        self.adopt(self << count);
+        return self;
+    }
+
+    BitSet operator>>=(int count) {
+        if (self == null)
+            throw new NullPointerException("BitSet.>>=: the target is null");
+        self.adopt(self >> count);
+        return self;
+    }
+
+    BitSet operator~=(BitSet other) {
+        if (self == null)
+            throw new NullPointerException("BitSet.~=: the target is null");
+        if (other == null) {
+            self.adopt(new BitSet());
+            return self;
+        }
+        self.adopt(~other);
+        return self;
+    }
+
+    private void adopt(BitSet value) {
+        self.resize(value.bits);
+        for (int i = 0; i < value.words.size(); i = i + 1)
+            self.words[i] = (long)value.words[i];
+    }
+
+    Generic __iterator_at(int index) {
+        if (index < 0 || index >= self.bits)
+            throw new RangeException("BitSet.__iterator_at: the set holds no bit at that position");
+        if (self.test(index)) return 1;
+        return 0;
+    }
+}
+
+class Entries() {
+    private Array keys;
+    private Array values;
+    private bool ordered;
+    private bool unique;
+    private bool mapped;
+
+    void __init__() {
+        self.keys = Array.Array();
+        self.values = Array.Array();
+        self.ordered = false;
+        self.unique = false;
+        self.mapped = false;
+    }
+
+    static Entries make(bool ordered, bool unique, bool mapped) {
+        Entries made = new Entries();
+        made.ordered = ordered;
+        made.unique = unique;
+        made.mapped = mapped;
+        return made;
+    }
+
+    int size() {
+        return self.keys.size();
+    }
+
+    bool empty() {
+        return self.keys.size() == 0;
+    }
+
+    void clear() {
+        self.keys.clear();
+        self.values.clear();
+    }
+
+    Entries operator=(Entries other) {
+        Entries target = new Entries();
+        if (other == null) return target;
+        target.keys = other.keys;
+        target.values = other.values;
+        target.ordered = other.ordered;
+        target.unique = other.unique;
+        target.mapped = other.mapped;
+        return target;
+    }
+
+    Generic keyAt(int index) {
+        return self.keys[index];
+    }
+
+    Generic valueAt(int index) {
+        return self.values[index];
+    }
+
+    int find(Generic key) {
+        self.refuse(key);
+        if (!self.ordered) {
+            for (int i = 0; i < self.keys.size(); i = i + 1)
+                if (self.same(self.keys[i], key)) return i;
+            return -1;
+        }
+        int low = 0;
+        int high = self.keys.size() - 1;
+        while (low <= high) {
+            int middle = (low + high) / 2;
+            int order = self.compare(self.keys[middle], key);
+            if (order < 0) low = middle + 1;
+            else if (order > 0) high = middle - 1;
+            else {
+                while (middle > 0 && self.compare(self.keys[middle - 1], key) == 0) middle = middle - 1;
+                return middle;
+            }
+        }
+        return -1;
+    }
+
+    int lowerBound(Generic key) {
+        self.refuse(key);
+        int low = 0;
+        int high = self.keys.size();
+        while (low < high) {
+            int middle = (low + high) / 2;
+            if (self.compare(self.keys[middle], key) < 0) low = middle + 1;
+            else high = middle;
+        }
+        return low;
+    }
+
+    int upperBound(Generic key) {
+        self.refuse(key);
+        return self.positionOf(key);
+    }
+
+    bool put(Generic key, Generic value) {
+        int found = self.find(key);
+        if (found >= 0 && self.unique) {
+            if (self.mapped) self.values[found] = value;
+            return false;
+        }
+
+        self.insert(self.positionOf(key), key, value);
+        return true;
+    }
+
+    bool remove(Generic key) {
+        int found = self.find(key);
+        if (found < 0) return false;
+        self.erase(found);
+        return true;
+    }
+
+    int removeAll(Generic key) {
+        int removed = 0;
+        int found = self.find(key);
+        while (found >= 0) {
+            self.erase(found);
+            removed = removed + 1;
+            found = self.find(key);
+        }
+        return removed;
+    }
+
+    int count(Generic key) {
+        self.refuse(key);
+        int total = 0;
+        for (int i = 0; i < self.keys.size(); i = i + 1)
+            if (self.same(self.keys[i], key)) total = total + 1;
+        return total;
+    }
+
+    Array valuesOf(Generic key) {
+        self.refuse(key);
+        Array found = Array.Array();
+        for (int i = 0; i < self.keys.size(); i = i + 1)
+            if (self.same(self.keys[i], key)) found.push_back(self.values[i]);
+        return found;
+    }
+
+    private bool same(Generic left, Generic right) {
+        if (self.ordered) return self.compare(left, right) == 0;
+        return left == right;
+    }
+
+    private void refuse(Generic key) {
+        if (!self.ordered) return;
+        double number = Generic.toDouble(key);
+        if (number != number)
+            throw new TypeException("an ordered container holds numbers only, so a key that is not a number has no place in it");
+    }
+
+    private int compare(Generic left, Generic right) {
+        return Algorithms.order(left, right);
+    }
+
+    private int positionOf(Generic key) {
+        if (!self.ordered) return self.keys.size();
+        int low = 0;
+        int high = self.keys.size();
+        while (low < high) {
+            int middle = (low + high) / 2;
+            if (self.compare(self.keys[middle], key) <= 0) low = middle + 1;
+            else high = middle;
+        }
+        return low;
+    }
+
+    private void insert(int at, Generic key, Generic value) {
+        int last = self.keys.size();
+        self.keys.push_back(key);
+        for (int i = last; i > at; i = i - 1)
+            self.keys[i] = self.keys[i - 1];
+        self.keys[at] = key;
+        if (!self.mapped) return;
+        self.values.push_back(value);
+        for (int i = last; i > at; i = i - 1)
+            self.values[i] = self.values[i - 1];
+        self.values[at] = value;
+    }
+
+    private void erase(int at) {
+        int last = self.keys.size() - 1;
+        for (int i = at; i < last; i = i + 1)
+            self.keys[i] = self.keys[i + 1];
+        self.keys.pop_back();
+        if (!self.mapped) return;
+        for (int i = at; i < last; i = i + 1)
+            self.values[i] = self.values[i + 1];
+        self.values.pop_back();
+    }
+}
+
+class Set() {
+    private Entries entries;
+
+    void __init__() {
+        self.entries = Entries.make(true, true, false);
+    }
+
+    Set operator=(Set other) {
+        Set target = new Set();
+        if (other == null) return target;
+        target.entries = other.entries;
+        return target;
+    }
+
+    int size() {
+        return self.entries.size();
+    }
+
+    bool empty() {
+        return self.entries.empty();
+    }
+
+    void clear() {
+        self.entries.clear();
+    }
+
+    bool add(Generic value) {
+        return self.entries.put(value, null);
+    }
+
+    bool contains(Generic value) {
+        return self.entries.find(value) >= 0;
+    }
+
+    int lowerBound(Generic value) {
+        return self.entries.lowerBound(value);
+    }
+
+    int upperBound(Generic value) {
+        return self.entries.upperBound(value);
+    }
+
+    int binarySearch(Generic value) {
+        return self.entries.find(value);
+    }
+
+    bool remove(Generic value) {
+        return self.entries.remove(value);
+    }
+
+    Generic at(int index) {
+        if (index < 0 || index >= self.entries.size())
+            throw new RangeException("Set.at: the set holds no value at that position");
+        return self.entries.keyAt(index);
+    }
+
+    Generic __iterator_at(int index) {
+        return self.at(index);
+    }
+}
+
+class UnorderedSet() {
+    private Entries entries;
+
+    void __init__() {
+        self.entries = Entries.make(false, true, false);
+    }
+
+    UnorderedSet operator=(UnorderedSet other) {
+        UnorderedSet target = new UnorderedSet();
+        if (other == null) return target;
+        target.entries = other.entries;
+        return target;
+    }
+
+    int size() {
+        return self.entries.size();
+    }
+
+    bool empty() {
+        return self.entries.empty();
+    }
+
+    void clear() {
+        self.entries.clear();
+    }
+
+    bool add(Generic value) {
+        return self.entries.put(value, null);
+    }
+
+    bool contains(Generic value) {
+        return self.entries.find(value) >= 0;
+    }
+
+    bool remove(Generic value) {
+        return self.entries.remove(value);
+    }
+
+    Generic at(int index) {
+        if (index < 0 || index >= self.entries.size())
+            throw new RangeException("UnorderedSet.at: the set holds no value at that position");
+        return self.entries.keyAt(index);
+    }
+
+    Generic __iterator_at(int index) {
+        return self.at(index);
+    }
+}
+
+class MultiSet() {
+    private Entries entries;
+
+    void __init__() {
+        self.entries = Entries.make(true, false, false);
+    }
+
+    MultiSet operator=(MultiSet other) {
+        MultiSet target = new MultiSet();
+        if (other == null) return target;
+        target.entries = other.entries;
+        return target;
+    }
+
+    int size() {
+        return self.entries.size();
+    }
+
+    bool empty() {
+        return self.entries.empty();
+    }
+
+    void clear() {
+        self.entries.clear();
+    }
+
+    void add(Generic value) {
+        self.entries.put(value, null);
+    }
+
+    int count(Generic value) {
+        return self.entries.count(value);
+    }
+
+    bool contains(Generic value) {
+        return self.entries.find(value) >= 0;
+    }
+
+    int lowerBound(Generic value) {
+        return self.entries.lowerBound(value);
+    }
+
+    int upperBound(Generic value) {
+        return self.entries.upperBound(value);
+    }
+
+    int binarySearch(Generic value) {
+        return self.entries.find(value);
+    }
+
+    bool remove(Generic value) {
+        return self.entries.remove(value);
+    }
+
+    int removeAll(Generic value) {
+        return self.entries.removeAll(value);
+    }
+
+    Generic at(int index) {
+        if (index < 0 || index >= self.entries.size())
+            throw new RangeException("MultiSet.at: the set holds no value at that position");
+        return self.entries.keyAt(index);
+    }
+
+    Generic __iterator_at(int index) {
+        return self.at(index);
+    }
+}
+
+class UnorderedMultiSet() {
+    private Entries entries;
+
+    void __init__() {
+        self.entries = Entries.make(false, false, false);
+    }
+
+    UnorderedMultiSet operator=(UnorderedMultiSet other) {
+        UnorderedMultiSet target = new UnorderedMultiSet();
+        if (other == null) return target;
+        target.entries = other.entries;
+        return target;
+    }
+
+    int size() {
+        return self.entries.size();
+    }
+
+    bool empty() {
+        return self.entries.empty();
+    }
+
+    void clear() {
+        self.entries.clear();
+    }
+
+    void add(Generic value) {
+        self.entries.put(value, null);
+    }
+
+    int count(Generic value) {
+        return self.entries.count(value);
+    }
+
+    bool contains(Generic value) {
+        return self.entries.find(value) >= 0;
+    }
+
+    bool remove(Generic value) {
+        return self.entries.remove(value);
+    }
+
+    int removeAll(Generic value) {
+        return self.entries.removeAll(value);
+    }
+
+    Generic at(int index) {
+        if (index < 0 || index >= self.entries.size())
+            throw new RangeException("UnorderedMultiSet.at: the set holds no value at that position");
+        return self.entries.keyAt(index);
+    }
+
+    Generic __iterator_at(int index) {
+        return self.at(index);
+    }
+}
+
+class Map() {
+    private Entries entries;
+
+    void __init__() {
+        self.entries = Entries.make(true, true, true);
+    }
+
+    Map operator=(Map other) {
+        Map target = new Map();
+        if (other == null) return target;
+        target.entries = other.entries;
+        return target;
+    }
+
+    Generic operator[](int key) {
+        return self.get(key);
+    }
+
+    Generic operator[](long key) {
+        return self.get(key);
+    }
+
+    Generic operator[](double key) {
+        return self.get(key);
+    }
+
+    Generic operator[](String key) {
+        return self.get(key);
+    }
+
+    int size() {
+        return self.entries.size();
+    }
+
+    bool empty() {
+        return self.entries.empty();
+    }
+
+    void clear() {
+        self.entries.clear();
+    }
+
+    bool put(Generic key, Generic value) {
+        return self.entries.put(key, value);
+    }
+
+    bool contains(Generic key) {
+        return self.entries.find(key) >= 0;
+    }
+
+    Generic get(Generic key) {
+        int found = self.entries.find(key);
+        if (found < 0)
+            throw new RangeException("Map.get: the map holds no value for that key");
+        return self.entries.valueAt(found);
+    }
+
+    int lowerBound(Generic key) {
+        return self.entries.lowerBound(key);
+    }
+
+    int upperBound(Generic key) {
+        return self.entries.upperBound(key);
+    }
+
+    int binarySearch(Generic key) {
+        return self.entries.find(key);
+    }
+
+    bool remove(Generic key) {
+        return self.entries.remove(key);
+    }
+
+    Generic keyAt(int index) {
+        if (index < 0 || index >= self.entries.size())
+            throw new RangeException("Map.keyAt: the map holds no entry at that position");
+        return self.entries.keyAt(index);
+    }
+
+    Generic valueAt(int index) {
+        if (index < 0 || index >= self.entries.size())
+            throw new RangeException("Map.valueAt: the map holds no entry at that position");
+        return self.entries.valueAt(index);
+    }
+
+    Generic __iterator_at(int index) {
+        return self.keyAt(index);
+    }
+}
+
+class UnorderedMap() {
+    private Entries entries;
+
+    void __init__() {
+        self.entries = Entries.make(false, true, true);
+    }
+
+    UnorderedMap operator=(UnorderedMap other) {
+        UnorderedMap target = new UnorderedMap();
+        if (other == null) return target;
+        target.entries = other.entries;
+        return target;
+    }
+
+    Generic operator[](int key) {
+        return self.get(key);
+    }
+
+    Generic operator[](long key) {
+        return self.get(key);
+    }
+
+    Generic operator[](double key) {
+        return self.get(key);
+    }
+
+    Generic operator[](String key) {
+        return self.get(key);
+    }
+
+    int size() {
+        return self.entries.size();
+    }
+
+    bool empty() {
+        return self.entries.empty();
+    }
+
+    void clear() {
+        self.entries.clear();
+    }
+
+    bool put(Generic key, Generic value) {
+        return self.entries.put(key, value);
+    }
+
+    bool contains(Generic key) {
+        return self.entries.find(key) >= 0;
+    }
+
+    Generic get(Generic key) {
+        int found = self.entries.find(key);
+        if (found < 0)
+            throw new RangeException("UnorderedMap.get: the map holds no value for that key");
+        return self.entries.valueAt(found);
+    }
+
+    bool remove(Generic key) {
+        return self.entries.remove(key);
+    }
+
+    Generic keyAt(int index) {
+        if (index < 0 || index >= self.entries.size())
+            throw new RangeException("UnorderedMap.keyAt: the map holds no entry at that position");
+        return self.entries.keyAt(index);
+    }
+
+    Generic valueAt(int index) {
+        if (index < 0 || index >= self.entries.size())
+            throw new RangeException("UnorderedMap.valueAt: the map holds no entry at that position");
+        return self.entries.valueAt(index);
+    }
+
+    Generic __iterator_at(int index) {
+        return self.keyAt(index);
+    }
+}
+
+class MultiMap() {
+    private Entries entries;
+
+    void __init__() {
+        self.entries = Entries.make(true, false, true);
+    }
+
+    MultiMap operator=(MultiMap other) {
+        MultiMap target = new MultiMap();
+        if (other == null) return target;
+        target.entries = other.entries;
+        return target;
+    }
+
+    int size() {
+        return self.entries.size();
+    }
+
+    bool empty() {
+        return self.entries.empty();
+    }
+
+    void clear() {
+        self.entries.clear();
+    }
+
+    void put(Generic key, Generic value) {
+        self.entries.put(key, value);
+    }
+
+    int count(Generic key) {
+        return self.entries.count(key);
+    }
+
+    bool contains(Generic key) {
+        return self.entries.find(key) >= 0;
+    }
+
+    Generic get(Generic key) {
+        int found = self.entries.find(key);
+        if (found < 0)
+            throw new RangeException("MultiMap.get: the map holds no value for that key");
+        return self.entries.valueAt(found);
+    }
+
+    int lowerBound(Generic key) {
+        return self.entries.lowerBound(key);
+    }
+
+    int upperBound(Generic key) {
+        return self.entries.upperBound(key);
+    }
+
+    int binarySearch(Generic key) {
+        return self.entries.find(key);
+    }
+
+    Array valuesOf(Generic key) {
+        return self.entries.valuesOf(key);
+    }
+
+    bool remove(Generic key) {
+        return self.entries.remove(key);
+    }
+
+    int removeAll(Generic key) {
+        return self.entries.removeAll(key);
+    }
+
+    Generic keyAt(int index) {
+        if (index < 0 || index >= self.entries.size())
+            throw new RangeException("MultiMap.keyAt: the map holds no entry at that position");
+        return self.entries.keyAt(index);
+    }
+
+    Generic valueAt(int index) {
+        if (index < 0 || index >= self.entries.size())
+            throw new RangeException("MultiMap.valueAt: the map holds no entry at that position");
+        return self.entries.valueAt(index);
+    }
+
+    Generic __iterator_at(int index) {
+        return self.keyAt(index);
+    }
+}
+
+class UnorderedMultiMap() {
+    private Entries entries;
+
+    void __init__() {
+        self.entries = Entries.make(false, false, true);
+    }
+
+    UnorderedMultiMap operator=(UnorderedMultiMap other) {
+        UnorderedMultiMap target = new UnorderedMultiMap();
+        if (other == null) return target;
+        target.entries = other.entries;
+        return target;
+    }
+
+    int size() {
+        return self.entries.size();
+    }
+
+    bool empty() {
+        return self.entries.empty();
+    }
+
+    void clear() {
+        self.entries.clear();
+    }
+
+    void put(Generic key, Generic value) {
+        self.entries.put(key, value);
+    }
+
+    int count(Generic key) {
+        return self.entries.count(key);
+    }
+
+    bool contains(Generic key) {
+        return self.entries.find(key) >= 0;
+    }
+
+    Generic get(Generic key) {
+        int found = self.entries.find(key);
+        if (found < 0)
+            throw new RangeException("UnorderedMultiMap.get: the map holds no value for that key");
+        return self.entries.valueAt(found);
+    }
+
+    Array valuesOf(Generic key) {
+        return self.entries.valuesOf(key);
+    }
+
+    bool remove(Generic key) {
+        return self.entries.remove(key);
+    }
+
+    int removeAll(Generic key) {
+        return self.entries.removeAll(key);
+    }
+
+    Generic keyAt(int index) {
+        if (index < 0 || index >= self.entries.size())
+            throw new RangeException("UnorderedMultiMap.keyAt: the map holds no entry at that position");
+        return self.entries.keyAt(index);
+    }
+
+    Generic valueAt(int index) {
+        if (index < 0 || index >= self.entries.size())
+            throw new RangeException("UnorderedMultiMap.valueAt: the map holds no entry at that position");
+        return self.entries.valueAt(index);
+    }
+
+    Generic __iterator_at(int index) {
+        return self.keyAt(index);
+    }
+}

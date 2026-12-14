@@ -1,0 +1,337 @@
+[CERR101]
+Invalid character.
+
+[CERR102]
+Unterminated comment.
+
+[CERR103]
+Unterminated string literal.
+
+[CERR104]
+Unterminated character literal.
+
+[CERR105]
+Invalid numeric literal: %s.
+
+[CERR106]
+Invalid character literal: %s.
+
+[CERR107]
+Invalid escape sequence: %s.
+
+[CERR201]
+Break statement outside of loop or switch.
+
+[CERR202]
+Cannot declare non-static member variable with initializer in class declaration.
+
+[CERR203]
+Cast expected.
+
+[CERR204]
+Class definition expected.
+
+[CERR205]
+Continue statement outside of loop.
+
+[CERR206]
+Ellipsis parameter must be the last parameter.
+
+[CERR207]
+Expected ')' after expression.
+
+[CERR208]
+Expected ')' in cast expression.
+
+[CERR209]
+Expected ':' in conditional expression.
+
+[CERR210]
+Expected ']'.
+
+[CERR211]
+Expected "]", but got "%s".
+
+[CERR212]
+Expected ")", but got "%s".
+
+[CERR213]
+Expected "package".
+
+[CERR214]
+Expected class name, but got "%s".
+
+[CERR215]
+Expected identifier or "operator", but got "%s".
+
+[CERR216]
+Expected identifier, but got "%s".
+
+[CERR217]
+Expected identifier or operator function.
+
+[CERR218]
+Expected variable or function declaration, but got "%s".
+
+[CERR219]
+Expected ',' or ')', but got "%s".
+
+[CERR220]
+Expected {, but got "%s".
+
+[CERR221]
+Importation expected.
+
+[CERR222]
+Importation, quote, cast function or class declaration expected, but got "%s".
+
+[CERR223]
+Not a function declaration.
+
+[CERR224]
+Not a variable declaration.
+
+[CERR225]
+Operator function must be non-static.
+
+[CERR226]
+Quote expected.
+
+[CERR227]
+Unexpected "%s".
+
+[CERR228]
+Unexpected end of file.
+
+[CERR301]
+Can only throw Exception or its subclasses.
+
+[CERR302]
+Cannot access static function "main" from class "Main".
+
+[CERR303]
+Cannot assign to const: %s.
+
+[CERR304]
+Cannot assign to non-variable: %s.
+
+[CERR305]
+Cannot create an instance of a generic/cast type.
+
+[CERR306]
+Class "%s" as a base of "%s" not found.
+
+[CERR307]
+Conflict definition for cast function: %s to %s.
+
+[CERR308]
+Conflict definition for function: %s.
+
+[CERR309]
+Conflict definition for variable: %s.
+
+[CERR310]
+Constructor and destructor cannot be private, protected, or shared.
+
+[CERR311]
+Constructor and destructor cannot be static.
+
+[CERR312]
+Constructor and destructor cannot have a return type.
+
+[CERR313]
+Destructor cannot have parameters.
+
+[CWARN314]
+Division by zero.
+
+[CERR315]
+Expected LHS/RHS flag for binary operator: %s.
+
+[CERR316]
+Function %s does not exist.
+
+[CERR317]
+Generic type must be subclass of Generic.
+
+[CERR318]
+Invalid [] access.
+
+[CERR319]
+Invalid number of arguments for constructor of %s.
+
+[CERR320]
+Invalid number of arguments for function %s.
+
+[CERR321]
+Invalid number of parameters for binary operator: %s.
+
+[CERR322]
+Invalid number of parameters for constructor by base class: %s from %s.
+
+[CERR323]
+Invalid number of parameters for function: %s.
+
+[CERR324]
+Invalid number of parameters for operator: %s.
+
+[CERR325]
+Invalid number of parameters for unary operator: %s.
+
+[CERR326]
+Invalid operator: %s.
+
+[CERR327]
+Label not found: %s.
+
+[CERR328]
+Not a function: %s.
+
+[CERR329]
+Not even one object suitable for this generic object %s.
+
+[CERR330]
+Not integer: %s %s %s.
+
+[CERR331]
+Not mutable: %s.
+
+[CWARN332]
+Not recommended to declare static member variable without initializer in class declaration.
+
+[CERR333]
+Static function "main" from class "Main" should not have parameters.
+
+[CERR334]
+Static function "main" from class "Main" should return int or void.
+
+[CERR335]
+Switch - case must be constant integer.
+
+[CERR336]
+Switch value must be integer.
+
+[CERR337]
+Trying to access a non-declared variable %s.
+
+[CERR338]
+Trying to access constructor/destructor of object %s.
+
+[CERR339]
+Trying to access non-existing member %s of generic object %s.
+
+[CERR340]
+Trying to access non-static member %s of class %s.
+
+[CERR341]
+Trying to access private member "%s" of class "%s".
+
+[CERR342]
+Trying to access private member "%s" of object "%s".
+
+[CERR343]
+Trying to access protected member "%s" of class "%s" when it's not inherited from it.
+
+[CERR344]
+Trying to access protected member "%s" of object "%s" when it's not inherited from it.
+
+[CERR345]
+Trying to access shared member "%s" of a mean class "%s".
+
+[CERR346]
+Trying to access shared member "%s" of a mean object "%s".
+
+[CERR347]
+Trying to access static member %s of class %s.
+
+[CERR348]
+Trying to access static member %s of object %s.
+
+[CERR349]
+"super": class "%s" not found.
+
+[CERR350]
+Trying to access super from a non-object.
+
+[CERR351]
+Trying to access super from an independent object.
+
+[CERR352]
+Trying to access super from nothing.
+
+[CERR353]
+Unknown AST node kind: %s.
+
+[CERR354]
+Unknown class "%s".
+
+[CERR355]
+Unknown class: %s.
+
+[CERR356]
+Unknown function type.
+
+[CERR357]
+Unknown member "%s" of object "%s".
+
+[CERR358]
+Variable is not available for such Generic.
+
+[CERR359]
+Duplicate case value %s in the same switch.
+
+[CERR360]
+Duplicate default label in the same switch.
+
+[CERR361]
+"super": "%s" is not a direct base class of "%s".
+
+[CERR401]
+And operation only allowed on integers: %s %s %s.
+[CERR402]
+Cannot cast from %s to %s.
+
+[CERR403]
+Not numeric: %s.
+
+[CERR404]
+Not numeric: %s %s %s.
+
+[CERR405]
+Or operation only allowed on integers: %s %s %s.
+
+[CERR406]
+Shift operation only allowed on integers: %s %s %s.
+
+[CERR407]
+Xor operation only allowed on integers: %s %s %s.
+
+[CERR408]
+Bitwise operation only allowed on integers: %s.
+
+[CERR409]
+Default argument must be a constant expression.
+
+[CERR410]
+Operator "%s" cannot write into an array element; use "=", a compound assignment, "++" or "--".
+
+[CERR411]
+Expected "(", but got "%s".
+
+[CERR412]
+"%s" is not iterable: it must declare a public "Generic __iterator_at(int)" and "int size()".
+
+[CERR414]
+Cannot create an Iterator directly: begin() and end() of an iterable container build it.
+
+[CERR413]
+Cannot pack "%s" into a Function: it has no fixed parameter list.
+
+[CERR501]
+Class "%s" already exists.
+
+[CERR502]
+Quoted class "%s" does not exist.
+
+[CERR601]
+Internal error: %s.

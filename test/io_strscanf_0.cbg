@@ -1,0 +1,94 @@
+// MIT License
+//
+// Copyright (c) 2027 Cabbagelang Studio
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+package main;
+
+import "IO";
+
+class Main() {
+    static int fails = 0;
+
+    static void check(bool ok, String tag) {
+        if (!ok) {
+            IO.printLine("fail " + tag);
+            Main.fails = Main.fails + 1;
+        }
+    }
+
+    static void checkInt(int actual, int expected, String tag) {
+        if (actual != expected) {
+            IO.printf("fail %s: got %d want %d\n", tag, actual, expected);
+            Main.fails = Main.fails + 1;
+        }
+    }
+
+    static void checkLong(long actual, long expected, String tag) {
+        if (actual != expected) {
+            IO.printf("fail %s: got %ld want %ld\n", tag, actual, expected);
+            Main.fails = Main.fails + 1;
+        }
+    }
+
+    static void checkDouble(double actual, double expected, String tag) {
+        double gap = actual - expected;
+        if (gap < 0.0) gap = 0.0 - gap;
+        if (gap > 0.000001) {
+            IO.printf("fail %s: got %f want %f\n", tag, actual, expected);
+            Main.fails = Main.fails + 1;
+        }
+    }
+
+    static void checkString(String actual, String expected, String tag) {
+        if (actual != expected) {
+            IO.printf("fail %s: got %s want %s\n", tag, actual, expected);
+            Main.fails = Main.fails + 1;
+        }
+    }
+
+    static void finish(String name) {
+        if (Main.fails == 0) {
+            IO.printLine("PASS " + name);
+        } else {
+            IO.printf("FAILED %d\n", Main.fails);
+        }
+    }
+
+    static void main() {
+        int number = 0;
+        String word = "";
+        Refer numberSlot = number;
+        Refer wordSlot = word;
+        int read = IO.strScanf("123 abc", "%d %s", numberSlot, wordSlot);
+        Main.checkInt(read, 2, "two fields read");
+        Main.checkInt(number, 123, "integer scanned");
+        Main.checkString(word, "abc", "word scanned");
+        int left = 0;
+        int right = 0;
+        Refer leftSlot2 = left;
+        Refer rightSlot2 = right;
+        int two = IO.strScanf("12 34", "%d %d", leftSlot2, rightSlot2);
+        Main.checkInt(two, 2, "two integers read");
+        Main.checkInt(left, 12, "first integer");
+        Main.checkInt(right, 34, "second integer");
+        Main.finish("io_strscanf_0");
+    }
+}

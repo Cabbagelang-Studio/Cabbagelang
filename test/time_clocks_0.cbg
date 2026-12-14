@@ -1,0 +1,95 @@
+// MIT License
+//
+// Copyright (c) 2027 Cabbagelang Studio
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+package main;
+
+import "IO";
+import "Time";
+
+class Main() {
+    static int fails = 0;
+
+    static void check(bool ok, String tag) {
+        if (!ok) {
+            IO.printLine("fail " + tag);
+            Main.fails = Main.fails + 1;
+        }
+    }
+
+    static void checkInt(int actual, int expected, String tag) {
+        if (actual != expected) {
+            IO.printf("fail %s: got %d want %d\n", tag, actual, expected);
+            Main.fails = Main.fails + 1;
+        }
+    }
+
+    static void checkLong(long actual, long expected, String tag) {
+        if (actual != expected) {
+            IO.printf("fail %s: got %ld want %ld\n", tag, actual, expected);
+            Main.fails = Main.fails + 1;
+        }
+    }
+
+    static void checkDouble(double actual, double expected, String tag) {
+        double gap = actual - expected;
+        if (gap < 0.0) gap = 0.0 - gap;
+        if (gap > 0.000001) {
+            IO.printf("fail %s: got %f want %f\n", tag, actual, expected);
+            Main.fails = Main.fails + 1;
+        }
+    }
+
+    static void checkString(String actual, String expected, String tag) {
+        if (actual != expected) {
+            IO.printf("fail %s: got %s want %s\n", tag, actual, expected);
+            Main.fails = Main.fails + 1;
+        }
+    }
+
+    static void finish(String name) {
+        if (Main.fails == 0) {
+            IO.printLine("PASS " + name);
+        } else {
+            IO.printf("FAILED %d\n", Main.fails);
+        }
+    }
+
+    static void main() {
+        double seconds = Time.time();
+        Main.check(seconds > 1700000000.0, "wall clock is past 2023");
+        long nanos = Time.timeNs();
+        Main.check(nanos > 1700000000000000000l, "wall clock in nanoseconds");
+        double first = Time.monotonic();
+        double second = Time.monotonic();
+        Main.check(second >= first, "monotonic never goes backwards");
+        long monotonicNanos = Time.monotonicNs();
+        Main.check(monotonicNanos > 0l, "monotonic nanoseconds are positive");
+        double counter = Time.perfCounter();
+        Main.check(counter > 0.0, "performance counter is positive");
+        Main.check(Time.perfCounterNs() > 0l, "performance counter nanoseconds");
+        Main.check(Time.processTime() >= 0.0, "process time is never negative");
+        Main.check(Time.processTimeNs() >= 0l, "process time in nanoseconds");
+        Main.check(Time.threadTime() >= 0.0, "thread time is never negative");
+        Main.check(Time.threadTimeNs() >= 0l, "thread time in nanoseconds");
+        Main.finish("time_clocks_0");
+    }
+}

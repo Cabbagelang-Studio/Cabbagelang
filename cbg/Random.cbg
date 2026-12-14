@@ -1,0 +1,521 @@
+// MIT License
+//
+// Copyright (c) 2027 Cabbagelang Studio
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+package cbg;
+
+import "Time";
+import "Math";
+
+class Random() {
+
+    private static int N = 624;
+    private static int M = 397;
+    private static long UPPER_MASK = 2147483648l;
+    private static long LOWER_MASK = 2147483647l;
+    private static long WORD_MASK = 4294967295l;
+    private static long MATRIX_A = 2567483615l;
+    private static long TEMPER_B = 2636928640l;
+    private static long TEMPER_C = 4022730752l;
+
+    private static double NV_MAGICCONST = 1.7155277699214135;
+    private static double LOG4 = 1.3862943611198906;
+    private static double SG_MAGICCONST = 2.504077396776274;
+    private static double EULER = 2.718281828459045;
+    private static double TWO_PI = 6.283185307179586;
+
+    static double NO_MODE = -1.7976931348623157e308;
+
+    private static long stateSpace = 0l;
+    private static long index = 624l;
+
+    private static double gaussNext = 0.0;
+    private static int gaussReady = 0;
+
+    private static long seedCount = 0l;
+
+    private static long stateAddress() {
+        if (Random.stateSpace == 0l) {
+            Random.stateSpace = Unsafe.syscall_C("malloc", Types.size, 4992l);
+            Random.index = 624l;
+        }
+        return Random.stateSpace;
+    }
+    private static void requireState() {
+        if (Random.stateAddress() == 0l)
+            throw new SystemException("Random: cannot allocate the generator state");
+    }
+
+    private static long word(long base, int slot) {
+        long value = 0l;
+        Refer slotRef = value;
+        Unsafe.syscall_C("memcpy", Types.ptr, slotRef, Types.ptr, base + (long)slot * 8l,
+            Types.size, 8l);
+        return value;
+    }
+    private static void setWord(long base, int slot, long value) {
+        long source = value;
+        Refer sourceRef = source;
+        Unsafe.syscall_C("memcpy", Types.ptr, base + (long)slot * 8l, Types.ptr, sourceRef,
+            Types.size, 8l);
+    }
+
+    private static void initGenrand(long seedValue) {
+        long base = Random.stateAddress();
+        Random.setWord(base, 0, seedValue & Random.WORD_MASK);
+        int i = 1;
+        while (i < Random.N) {
+            long previous = Random.word(base, i - 1);
+            long mixed = previous ^ (previous >> 30);
+            Random.setWord(base, i, (1812433253l * mixed + (long)i) & Random.WORD_MASK);
+            i = i + 1;
+        }
+        Random.index = (long)Random.N;
+    }
+
+    private static void initByArray(long first, long second, int count) {
+        long base = Random.stateAddress();
+        Random.initGenrand(19650218l);
+        int i = 1;
+        int j = 0;
+        int k = Random.N;
+        if (count > k) k = count;
+        while (k > 0) {
+            long previous = Random.word(base, i - 1);
+            long key = first;
+            if (j == 1) key = second;
+            long mixed = previous ^ (previous >> 30);
+            long next = (Random.word(base, i) ^ (mixed * 1664525l)) + key + (long)j;
+            Random.setWord(base, i, next & Random.WORD_MASK);
+            i = i + 1;
+            j = j + 1;
+            if (i >= Random.N) {
+                Random.setWord(base, 0, Random.word(base, Random.N - 1));
+                i = 1;
+            }
+            if (j >= count) j = 0;
+            k = k - 1;
+        }
+        k = Random.N - 1;
+        while (k > 0) {
+            long previous = Random.word(base, i - 1);
+            long mixed = previous ^ (previous >> 30);
+            long next = (Random.word(base, i) ^ (mixed * 1566083941l)) - (long)i;
+            Random.setWord(base, i, next & Random.WORD_MASK);
+            i = i + 1;
+            if (i >= Random.N) {
+                Random.setWord(base, 0, Random.word(base, Random.N - 1));
+                i = 1;
+            }
+            k = k - 1;
+        }
+        Random.setWord(base, 0, Random.UPPER_MASK);
+        Random.index = (long)Random.N;
+    }
+
+    static void seed(long value) {
+        Random.requireState();
+        long magnitude = value;
+
+        if (magnitude < 0l) magnitude = 0l - magnitude;
+        long first = magnitude & Random.WORD_MASK;
+        int count = 1;
+        long second = 0l;
+        if ((magnitude >> 32) != 0l) {
+            second = (magnitude >> 32) & Random.WORD_MASK;
+            count = 2;
+        }
+        Random.initByArray(first, second, count);
+
+        Random.gaussReady = 0;
+    }
+
+    static void seedRandom() {
+        Random.requireState();
+        long value = Time.timeNs() ^ (Unsafe.syscall_C("getpid") << 33);
+        long space = Unsafe.syscall_C("malloc", Types.size, 8l);
+        if (space != 0l) {
+            if (Unsafe.syscall_C("getentropy", Types.ptr, space, Types.size, 8l) == 0l)
+                value = Random.word(space, 0);
+            Unsafe.syscall_C("free", Types.ptr, space);
+        }
+        Random.seedCount = Random.seedCount + 1l;
+        value = value ^ (Random.seedCount * 6364136223846793005l);
+        Random.seed(value);
+    }
+
+    static Array getState() {
+        Random.requireState();
+        long base = Random.stateAddress();
+        Array state = new Array(24);
+        state.push_back(Random.index);
+        int i = 0;
+        while (i < Random.N) {
+            state.push_back(Random.word(base, i));
+            i = i + 1;
+        }
+        return state;
+    }
+
+    static void setState(Array state) {
+        Random.requireState();
+        if (state.size() != Random.N + 1)
+            throw new ArgumentException("Random.setState: the state must hold 625 values");
+        long base = Random.stateAddress();
+        int i = 0;
+        while (i < Random.N) {
+            Random.setWord(base, i, (long)state[i + 1] & Random.WORD_MASK);
+            i = i + 1;
+        }
+        long stored = (long)state[0];
+        if (stored < 0l || stored > (long)Random.N)
+            throw new RangeException("Random.setState: the draw index is out of range");
+        Random.index = stored;
+
+        Random.gaussReady = 0;
+    }
+
+    private static void twist() {
+        long base = Random.stateAddress();
+        int kk = 0;
+        while (kk < Random.N) {
+            int after = kk + 1;
+            if (after >= Random.N) after = 0;
+            long y = (Random.word(base, kk) & Random.UPPER_MASK)
+                | (Random.word(base, after) & Random.LOWER_MASK);
+            int far = kk + Random.M;
+            if (far >= Random.N) far = far - Random.N;
+            long value = Random.word(base, far) ^ (y >> 1);
+            if ((y & 1l) == 1l) value = value ^ Random.MATRIX_A;
+            Random.setWord(base, kk, value & Random.WORD_MASK);
+            kk = kk + 1;
+        }
+        Random.index = 0l;
+    }
+
+    private static long next32() {
+        if (Random.stateAddress() == 0l)
+            throw new SystemException("Random: cannot allocate the generator state");
+        long base = Random.stateSpace;
+        if (Random.index >= (long)Random.N) Random.twist();
+        long y = Random.word(base, (int)Random.index);
+        Random.index = Random.index + 1l;
+        y = y ^ (y >> 11);
+        y = y ^ ((y << 7) & Random.TEMPER_B);
+        y = y ^ ((y << 15) & Random.TEMPER_C);
+        y = y ^ (y >> 18);
+        return y & Random.WORD_MASK;
+    }
+
+    static double random() {
+        long high = Random.next32() >> 5;
+        long low = Random.next32() >> 6;
+        return ((double)high * 67108864.0 + (double)low) * (1.0 / 9007199254740992.0);
+    }
+
+    static long getrandbits(int bits) {
+        if (bits < 0) throw new ArgumentException("Random.getrandbits: the width must not be negative");
+        if (bits == 0) return 0l;
+        if (bits > 63) throw new ArgumentException("Random.getrandbits: the width is more than 63 bits");
+        if (bits <= 32) {
+            long value = Random.next32();
+            return value >> (32 - bits);
+        }
+
+        long low = Random.next32();
+        long high = Random.next32() >> (64 - bits);
+        return (high << 32) | low;
+    }
+
+    static long randbelow(long bound) {
+        if (bound <= 0l) throw new ArgumentException("Random.randbelow: the bound must be positive");
+        int bits = 0;
+        long rest = bound;
+        while (rest > 0l) {
+            bits = bits + 1;
+            rest = rest >> 1;
+        }
+        long value = Random.getrandbits(bits);
+        while (value >= bound) value = Random.getrandbits(bits);
+        return value;
+    }
+
+    static long randrange(int stop) {
+        if (stop <= 0) throw new ArgumentException("Random.randrange: the bound must be positive");
+        return Random.randbelow((long)stop);
+    }
+
+    static long randrangeBetween(int start, int stop) {
+        long width = (long)stop - (long)start;
+        if (width <= 0l) throw new ArgumentException("Random.randrange: the range is empty");
+        return (long)start + Random.randbelow(width);
+    }
+
+    static long randrangeStep(int start, int stop, int step) {
+        if (step == 0) throw new ArgumentException("Random.randrange: the step must not be zero");
+        long width = (long)stop - (long)start;
+        if (step > 0) {
+            if (width <= 0l) throw new ArgumentException("Random.randrange: the range is empty");
+            long count = (width + (long)step - 1l) / (long)step;
+            return (long)start + (long)step * Random.randbelow(count);
+        }
+        if (width >= 0l) throw new ArgumentException("Random.randrange: the range is empty");
+        long count = (width + (long)step + 1l) / (long)step;
+        return (long)start + (long)step * Random.randbelow(count);
+    }
+
+    static int randint(int a, int b) {
+
+        long width = (long)b - (long)a + 1l;
+        if (width <= 0l) throw new ArgumentException("Random.randint: the range is empty");
+        return (int)((long)a + Random.randbelow(width));
+    }
+
+    static Generic choice(Array sequence) {
+
+        if (sequence.size() == 0)
+            throw new RangeException("Random.choice: cannot choose from an empty sequence");
+        int slot = (int)Random.randbelow((long)sequence.size());
+        return sequence[slot];
+    }
+
+    private static int contains(Array values, int value) {
+        int i = 0;
+        while (i < values.size()) {
+            if ((int)values[i] == value) return 1;
+            i = i + 1;
+        }
+        return 0;
+    }
+
+    private static Array swapSlots(Array source, int first, int second) {
+        Array copy = new Array(24);
+        int i = 0;
+        while (i < source.size()) {
+            if (i == first) copy.push_back(source[second]);
+            else if (i == second) copy.push_back(source[first]);
+            else copy.push_back(source[i]);
+            i = i + 1;
+        }
+        return copy;
+    }
+
+    private static Array replaceSlot(Array source, int slot, int from) {
+        Array copy = new Array(24);
+        int i = 0;
+        while (i < source.size()) {
+            if (i == slot) copy.push_back(source[from]);
+            else copy.push_back(source[i]);
+            i = i + 1;
+        }
+        return copy;
+    }
+
+    static Array sample(Array population, int k) {
+        int n = population.size();
+        if (k < 0 || k > n)
+            throw new ArgumentException("Random.sample: the sample is larger than the population");
+        Array result = new Array(24);
+
+        long threshold = 21l;
+        if (k > 5) {
+            long table = 1l;
+            while (table < (long)k * 3l) table = table * 4l;
+            threshold = threshold + table;
+        }
+        if ((long)n <= threshold) {
+            Array pool = new Array(24);
+            int i = 0;
+            while (i < n) {
+                pool.push_back(population[i]);
+                i = i + 1;
+            }
+            int taken = 0;
+            while (taken < k) {
+                int slot = (int)Random.randbelow((long)(n - taken));
+                result.push_back(pool[slot]);
+                pool = Random.replaceSlot(pool, slot, n - taken - 1);
+                taken = taken + 1;
+            }
+            return result;
+        }
+        Array selected = new Array(24);
+        int taken = 0;
+        while (taken < k) {
+            int slot = (int)Random.randbelow((long)n);
+            while (Random.contains(selected, slot) == 1) slot = (int)Random.randbelow((long)n);
+            selected.push_back(slot);
+            result.push_back(population[slot]);
+            taken = taken + 1;
+        }
+        return result;
+    }
+
+    static Array shuffled(Array sequence) {
+        int n = sequence.size();
+        Array order = new Array(24);
+        int i = 0;
+        while (i < n) {
+            order.push_back(i);
+            i = i + 1;
+        }
+        int last = n - 1;
+        while (last >= 1) {
+            int partner = (int)Random.randbelow((long)(last + 1));
+            order = Random.swapSlots(order, last, partner);
+            last = last - 1;
+        }
+        Array result = new Array(24);
+        i = 0;
+        while (i < n) {
+            int source = (int)order[i];
+            result.push_back(sequence[source]);
+            i = i + 1;
+        }
+        return result;
+    }
+
+    static String randHex(int digits) {
+        if (digits < 0) throw new ArgumentException("Random.randHex: the length must not be negative");
+        String text = "";
+        int i = 0;
+        while (i < digits) {
+            int value = (int)Random.getrandbits(4);
+            if (value < 10) text += (char)(48 + value);
+            else text += (char)(87 + value);
+            i = i + 1;
+        }
+        return text;
+    }
+
+    static double uniform(double a, double b) {
+        return a + (b - a) * Random.random();
+    }
+
+    static double triangular(double low, double high, double mode = -1.7976931348623157e308) {
+        double u = Random.random();
+        double c = 0.5;
+        if (mode != Random.NO_MODE) {
+
+            if (high == low) return low;
+            c = (mode - low) / (high - low);
+        }
+        double lower = low;
+        double upper = high;
+        if (u > c) {
+            u = 1.0 - u;
+            c = 1.0 - c;
+            lower = high;
+            upper = low;
+        }
+        return lower + (upper - lower) * Math.sqrt(u * c);
+    }
+
+    static double normalvariate(double mu, double sigma) {
+        double z = 0.0;
+        while (true) {
+            double u1 = Random.random();
+            double u2 = 1.0 - Random.random();
+            z = Random.NV_MAGICCONST * (u1 - 0.5) / u2;
+            double zz = z * z / 4.0;
+            if (zz <= 0.0 - Math.log(u2)) break;
+        }
+        return mu + z * sigma;
+    }
+
+    static double gauss(double mu, double sigma) {
+        double z = 0.0;
+        if (Random.gaussReady == 1) {
+            z = Random.gaussNext;
+            Random.gaussReady = 0;
+        } else {
+            double angle = Random.random() * Random.TWO_PI;
+            double radius = Math.sqrt(0.0 - 2.0 * Math.log(1.0 - Random.random()));
+            z = Math.cos(angle) * radius;
+            Random.gaussNext = Math.sin(angle) * radius;
+            Random.gaussReady = 1;
+        }
+        return mu + z * sigma;
+    }
+
+    static double lognormvariate(double mu, double sigma) {
+        return Math.exp(Random.normalvariate(mu, sigma));
+    }
+
+    static double expovariate(double lambd) {
+        if (lambd == 0.0) throw new ArgumentException("Random.expovariate: the rate must not be zero");
+        return 0.0 - Math.log(1.0 - Random.random()) / lambd;
+    }
+
+    static double paretovariate(double alpha) {
+        if (alpha == 0.0) throw new ArgumentException("Random.paretovariate: the shape must not be zero");
+        return Math.pow(1.0 - Random.random(), 0.0 - 1.0 / alpha);
+    }
+
+    static double weibullvariate(double alpha, double beta) {
+        if (beta == 0.0) throw new ArgumentException("Random.weibullvariate: the shape must not be zero");
+        return alpha * Math.pow(0.0 - Math.log(1.0 - Random.random()), 1.0 / beta);
+    }
+
+    static double gammavariate(double alpha, double beta) {
+        if (alpha <= 0.0 || beta <= 0.0)
+            throw new ArgumentException("Random.gammavariate: alpha and beta must both be positive");
+        if (alpha > 1.0) {
+            double ainv = Math.sqrt(2.0 * alpha - 1.0);
+            double bbb = alpha - Random.LOG4;
+            double ccc = alpha + ainv;
+            while (true) {
+                double u1 = Random.random();
+
+                if (u1 > 0.0000001 && u1 < 0.9999999) {
+                    double u2 = 1.0 - Random.random();
+                    double v = Math.log(u1 / (1.0 - u1)) / ainv;
+                    double x = alpha * Math.exp(v);
+                    double z = u1 * u1 * u2;
+                    double r = bbb + ccc * v - x;
+                    if (r + Random.SG_MAGICCONST - 4.5 * z >= 0.0 || r >= Math.log(z))
+                        return x * beta;
+                }
+            }
+        }
+        if (alpha == 1.0) return 0.0 - Math.log(1.0 - Random.random()) * beta;
+        while (true) {
+            double u = Random.random();
+            double b = (Random.EULER + alpha) / Random.EULER;
+            double p = b * u;
+            double x = 0.0;
+            if (p <= 1.0) x = Math.pow(p, 1.0 / alpha);
+            else x = 0.0 - Math.log((b - p) / alpha);
+            double u1 = Random.random();
+            int accepted = 0;
+            if (p > 1.0) {
+                if (u1 <= Math.pow(x, alpha - 1.0)) accepted = 1;
+            } else if (u1 <= Math.exp(0.0 - x)) accepted = 1;
+            if (accepted == 1) return x * beta;
+        }
+    }
+
+    static double betavariate(double alpha, double beta) {
+        double y = Random.gammavariate(alpha, 1.0);
+        if (y != 0.0) return y / (y + Random.gammavariate(beta, 1.0));
+        return 0.0;
+    }
+}

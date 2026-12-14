@@ -1,0 +1,875 @@
+// MIT License
+//
+// Copyright (c) 2027 Cabbagelang Studio
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+package cbg;
+
+import "IO";
+
+class Time() {
+
+    static int CLOCK_REALTIME = 0;
+    static int CLOCK_MONOTONIC = 1;
+    static int CLOCK_PROCESS_CPUTIME_ID = 2;
+    static int CLOCK_THREAD_CPUTIME_ID = 3;
+    static int CLOCK_MONOTONIC_RAW = 4;
+    static int CLOCK_BOOTTIME = 7;
+
+    static int TM_YEAR = 0;
+    static int TM_MON = 1;
+    static int TM_MDAY = 2;
+    static int TM_HOUR = 3;
+    static int TM_MIN = 4;
+    static int TM_SEC = 5;
+    static int TM_WDAY = 6;
+    static int TM_YDAY = 7;
+    static int TM_ISDST = 8;
+
+    static double NO_TIME = -1.7976931348623157e308;
+
+    private static long clockSpace = 0l;
+    private static long tmSpace = 0l;
+
+    private static long readLong(long address, int offset) {
+        long value = 0l;
+        Refer slot = value;
+        Unsafe.syscall_C("memcpy", Types.ptr, slot, Types.ptr, address + (long)offset,
+            Types.size, 8l);
+        return value;
+    }
+    private static void writeLong(long address, int offset, long value) {
+        long source = value;
+        Refer slot = source;
+        Unsafe.syscall_C("memcpy", Types.ptr, address + (long)offset, Types.ptr, slot,
+            Types.size, 8l);
+    }
+    private static int readInt(long address, int offset) {
+        int value = 0;
+        Refer slot = value;
+        Unsafe.syscall_C("memcpy", Types.ptr, slot, Types.ptr, address + (long)offset,
+            Types.size, 4l);
+        return value;
+    }
+
+    private static long clockBuffer() {
+        if (Time.clockSpace == 0l)
+            Time.clockSpace = Unsafe.syscall_C("malloc", Types.size, 32l);
+        return Time.clockSpace;
+    }
+    private static long tmBuffer() {
+        if (Time.tmSpace == 0l)
+            Time.tmSpace = Unsafe.syscall_C("malloc", Types.size, 64l);
+        return Time.tmSpace;
+    }
+
+    private static int lastError() {
+        long location = Unsafe.syscall_C("__errno_location");
+        if (location == 0l) return 0;
+        int code = 0;
+        Refer slot = code;
+        Unsafe.syscall_C("memcpy", Types.ptr, slot, Types.ptr, location, Types.size, 4l);
+        return code;
+    }
+
+    private static void clockRead(int clockId, Refer secondsRef, Refer nanosRef) {
+        long space = Time.clockBuffer();
+        if (space == 0l) {
+            (long)secondsRef = 0l;
+            (long)nanosRef = 0l;
+            return;
+        }
+        if (Unsafe.syscall_C("clock_gettime", Types.int, clockId, Types.ptr, space) != 0l) {
+            (long)secondsRef = 0l;
+            (long)nanosRef = 0l;
+            return;
+        }
+        (long)secondsRef = Time.readLong(space, 0);
+        (long)nanosRef = Time.readLong(space, 8);
+    }
+
+    static long clockGetTimeNs(int clockId) {
+        long seconds = 0l;
+        long nanos = 0l;
+        Refer secondsRef = seconds;
+        Refer nanosRef = nanos;
+        Time.clockRead(clockId, secondsRef, nanosRef);
+        return seconds * 1000000000l + nanos;
+    }
+
+    static double clockGetTime(int clockId) {
+        long seconds = 0l;
+        long nanos = 0l;
+        Refer secondsRef = seconds;
+        Refer nanosRef = nanos;
+        Time.clockRead(clockId, secondsRef, nanosRef);
+        return (double)seconds + (double)nanos / 1000000000.0;
+    }
+
+    static double clockGetRes(int clockId) {
+        long space = Time.clockBuffer();
+        if (space == 0l) return 0.0;
+        if (Unsafe.syscall_C("clock_getres", Types.int, clockId, Types.ptr, space) != 0l)
+            return 0.0;
+        long seconds = Time.readLong(space, 0);
+        long nanos = Time.readLong(space, 8);
+        return (double)seconds + (double)nanos / 1000000000.0;
+    }
+
+    static double time() {
+        return Time.clockGetTime(Time.CLOCK_REALTIME);
+    }
+
+    static long timeNs() {
+        return Time.clockGetTimeNs(Time.CLOCK_REALTIME);
+    }
+
+    static double monotonic() {
+        return Time.clockGetTime(Time.CLOCK_MONOTONIC);
+    }
+    static long monotonicNs() {
+        return Time.clockGetTimeNs(Time.CLOCK_MONOTONIC);
+    }
+
+    static double perfCounter() {
+        return Time.clockGetTime(Time.CLOCK_MONOTONIC);
+    }
+    static long perfCounterNs() {
+        return Time.clockGetTimeNs(Time.CLOCK_MONOTONIC);
+    }
+
+    static double processTime() {
+        return Time.clockGetTime(Time.CLOCK_PROCESS_CPUTIME_ID);
+    }
+    static long processTimeNs() {
+        return Time.clockGetTimeNs(Time.CLOCK_PROCESS_CPUTIME_ID);
+    }
+    static double threadTime() {
+        return Time.clockGetTime(Time.CLOCK_THREAD_CPUTIME_ID);
+    }
+    static long threadTimeNs() {
+        return Time.clockGetTimeNs(Time.CLOCK_THREAD_CPUTIME_ID);
+    }
+
+    static void sleep(double seconds) {
+        if (seconds != seconds) throw new ArgumentException("Time.sleep: the length is NaN");
+        if (seconds < 0.0) throw new ArgumentException("Time.sleep: the length must not be negative");
+        long space = Time.clockBuffer();
+        if (space == 0l) return;
+        long whole = (long)seconds;
+        long nanos = (long)((seconds - (double)whole) * 1000000000.0);
+
+        if (nanos > 999999999l) {
+            nanos = nanos - 1000000000l;
+            whole = whole + 1l;
+        }
+        Time.writeLong(space, 0, whole);
+        Time.writeLong(space, 8, nanos);
+        long status = Unsafe.syscall_C("nanosleep", Types.ptr, space, Types.ptr, space + 16l);
+        while (status != 0l && Time.lastError() == 4) {
+            long left = Time.readLong(space, 16);
+            long rest = Time.readLong(space, 24);
+            Time.writeLong(space, 0, left);
+            Time.writeLong(space, 8, rest);
+            status = Unsafe.syscall_C("nanosleep", Types.ptr, space, Types.ptr, space + 16l);
+        }
+        if (status != 0l) throw new SystemException("Time.sleep: nanosleep failed");
+    }
+
+    private static long floorDiv(long a, long b) {
+        long quotient = a / b;
+        if (a % b != 0l && ((a < 0l) != (b < 0l))) quotient = quotient - 1l;
+        return quotient;
+    }
+    private static long floorMod(long a, long b) {
+        return a - Time.floorDiv(a, b) * b;
+    }
+
+    static int isLeapYear(int year) {
+        if (Time.floorMod((long)year, 4l) != 0l) return 0;
+        if (Time.floorMod((long)year, 100l) != 0l) return 1;
+        if (Time.floorMod((long)year, 400l) != 0l) return 0;
+        return 1;
+    }
+    static int daysInMonth(int year, int month) {
+        if (month == 2) {
+            if (Time.isLeapYear(year) == 1) return 29;
+            return 28;
+        }
+        if (month == 4 || month == 6 || month == 9 || month == 11) return 30;
+        return 31;
+    }
+
+    static long daysFromCivil(int year, int month, int day) {
+        long y = (long)year;
+        if (month <= 2) y = y - 1l;
+        long era = Time.floorDiv(y, 400l);
+        long yoe = y - era * 400l;
+        long mp = (long)((month + 9) % 12);
+        long doy = (153l * mp + 2l) / 5l + (long)day - 1l;
+        long doe = yoe * 365l + yoe / 4l - yoe / 100l + doy;
+        return era * 146097l + doe - 719468l;
+    }
+
+    private static Array civilFromDays(long days) {
+        long z = days + 719468l;
+        long era = Time.floorDiv(z, 146097l);
+        long doe = z - era * 146097l;
+        long yoe = (doe - doe / 1460l + doe / 36524l - doe / 146096l) / 365l;
+        long year = yoe + era * 400l;
+        long doy = doe - (365l * yoe + yoe / 4l - yoe / 100l);
+        long mp = (5l * doy + 2l) / 153l;
+        long day = doy - (153l * mp + 2l) / 5l + 1l;
+        long month = mp + 3l;
+        if (month > 12l) month = month - 12l;
+        if (month <= 2l) year = year + 1l;
+        Array fields = new Array(24);
+        fields.push_back((int)year);
+        fields.push_back((int)month);
+        fields.push_back((int)day);
+        return fields;
+    }
+
+    private static long floorSeconds(double seconds) {
+        if (seconds != seconds) throw new ArgumentException("Time: the timestamp is NaN");
+        if (seconds >= 9223372036854775808.0 || seconds <= -9223372036854775808.0)
+            throw new ArgumentException("Time: the timestamp is out of range");
+        long whole = (long)seconds;
+        if ((double)whole > seconds) whole = whole - 1l;
+        return whole;
+    }
+
+    private static Array fieldsFromSeconds(double seconds) {
+        long whole = Time.floorSeconds(seconds);
+        long days = Time.floorDiv(whole, 86400l);
+        long rest = whole - days * 86400l;
+        long hour = rest / 3600l;
+        long minute = (rest - hour * 3600l) / 60l;
+        long second = rest - hour * 3600l - minute * 60l;
+        Array civil = Time.civilFromDays(days);
+        int year = (int)civil[0];
+        int month = (int)civil[1];
+        int mday = (int)civil[2];
+
+        int wday = (int)Time.floorMod(days + 3l, 7l);
+        int yday = (int)(days - Time.daysFromCivil(year, 1, 1) + 1l);
+        Array tm = new Array(24);
+        tm.push_back(year);
+        tm.push_back(month);
+        tm.push_back(mday);
+        tm.push_back((int)hour);
+        tm.push_back((int)minute);
+        tm.push_back((int)second);
+        tm.push_back(wday);
+        tm.push_back(yday);
+        tm.push_back(0);
+        return tm;
+    }
+
+    private static long gmtOffset(double seconds) {
+        long space = Time.tmBuffer();
+        if (space == 0l) return 0l;
+        long stamp = Time.floorSeconds(seconds);
+        Refer stampRef = stamp;
+        if (Unsafe.syscall_C("localtime_r", Types.ptr, stampRef, Types.ptr, space) == 0l) return 0l;
+        return Time.readLong(space, 40);
+    }
+    private static int dstFlag(double seconds) {
+        long space = Time.tmBuffer();
+        if (space == 0l) return 0;
+        long stamp = Time.floorSeconds(seconds);
+        Refer stampRef = stamp;
+        if (Unsafe.syscall_C("localtime_r", Types.ptr, stampRef, Types.ptr, space) == 0l) return 0;
+        return Time.readInt(space, 32);
+    }
+    private static String zoneName(double seconds) {
+        long space = Time.tmBuffer();
+        if (space == 0l) return "";
+        long stamp = Time.floorSeconds(seconds);
+        Refer stampRef = stamp;
+        if (Unsafe.syscall_C("localtime_r", Types.ptr, stampRef, Types.ptr, space) == 0l) return "";
+        long text = Time.readLong(space, 48);
+        if (text == 0l) return "";
+        return String.fromCString(text);
+    }
+
+    private static double probeInstant(long year, int month) {
+        return (double)(Time.daysFromCivil((int)year, month, 15) * 86400l + 43200l);
+    }
+
+    static void tzset() {
+        Unsafe.syscall_C("tzset");
+    }
+
+    private static long probeYear() {
+        Time.tzset();
+        Array now = Time.gmtime();
+        return (long)((int)now[Time.TM_YEAR]);
+    }
+
+    static Array gmtime(double seconds = -1.7976931348623157e308) {
+
+        double s = seconds;
+        if (s == Time.NO_TIME) s = Time.time();
+        return Time.fieldsFromSeconds(s);
+    }
+
+    static Array localtime(double seconds = -1.7976931348623157e308) {
+        double s = seconds;
+        if (s == Time.NO_TIME) s = Time.time();
+        long offset = Time.gmtOffset(s);
+        Array tm = Time.fieldsFromSeconds(s + (double)offset);
+
+        tm.pop_back();
+        tm.push_back(Time.dstFlag(s));
+        return tm;
+    }
+
+    static double timegm(Array tm) {
+        long days = Time.daysFromCivil((int)tm[Time.TM_YEAR], (int)tm[Time.TM_MON],
+            (int)tm[Time.TM_MDAY]);
+        long clock = days * 86400l + (long)((int)tm[Time.TM_HOUR]) * 3600l
+            + (long)((int)tm[Time.TM_MIN]) * 60l + (long)((int)tm[Time.TM_SEC]);
+        return (double)clock;
+    }
+
+    static double mktime(Array tm) {
+        Time.tzset();
+
+        long year = (long)((int)tm[Time.TM_YEAR]);
+        long months = (long)((int)tm[Time.TM_MON]) - 1l;
+        year = year + Time.floorDiv(months, 12l);
+        months = Time.floorMod(months, 12l) + 1l;
+        long days = Time.daysFromCivil((int)year, (int)months, (int)tm[Time.TM_MDAY]);
+        long local = days * 86400l + (long)((int)tm[Time.TM_HOUR]) * 3600l
+            + (long)((int)tm[Time.TM_MIN]) * 60l + (long)((int)tm[Time.TM_SEC]);
+        long offset = Time.gmtOffset((double)local);
+        offset = Time.gmtOffset((double)(local - offset));
+        return (double)(local - offset);
+    }
+
+    private static long standardEast() {
+        long year = Time.probeYear();
+        long january = Time.gmtOffset(Time.probeInstant(year, 1));
+        long july = Time.gmtOffset(Time.probeInstant(year, 7));
+        if (july < january) return july;
+        return january;
+    }
+    private static long daylightEast() {
+        long year = Time.probeYear();
+        long january = Time.gmtOffset(Time.probeInstant(year, 1));
+        long july = Time.gmtOffset(Time.probeInstant(year, 7));
+        if (july < january) return january;
+        return july;
+    }
+
+    static long timezone() {
+        return 0l - Time.standardEast();
+    }
+    static long altzone() {
+        return 0l - Time.daylightEast();
+    }
+    static int daylight() {
+        long year = Time.probeYear();
+        long january = Time.gmtOffset(Time.probeInstant(year, 1));
+        long july = Time.gmtOffset(Time.probeInstant(year, 7));
+        if (january != july) return 1;
+        return 0;
+    }
+
+    static Array tzname() {
+        long year = Time.probeYear();
+        double january = Time.probeInstant(year, 1);
+        double july = Time.probeInstant(year, 7);
+        long januaryOffset = Time.gmtOffset(january);
+        long julyOffset = Time.gmtOffset(july);
+        Array names = new Array(24);
+        if (julyOffset < januaryOffset) {
+            names.push_back(Time.zoneName(july));
+            names.push_back(Time.zoneName(january));
+        } else {
+            names.push_back(Time.zoneName(january));
+            names.push_back(Time.zoneName(july));
+        }
+        return names;
+    }
+
+    private static String weekdayAbbr(int wday) {
+        if (wday == 0) return "Mon";
+        if (wday == 1) return "Tue";
+        if (wday == 2) return "Wed";
+        if (wday == 3) return "Thu";
+        if (wday == 4) return "Fri";
+        if (wday == 5) return "Sat";
+        return "Sun";
+    }
+    private static String weekdayName(int wday) {
+        if (wday == 0) return "Monday";
+        if (wday == 1) return "Tuesday";
+        if (wday == 2) return "Wednesday";
+        if (wday == 3) return "Thursday";
+        if (wday == 4) return "Friday";
+        if (wday == 5) return "Saturday";
+        return "Sunday";
+    }
+    private static String monthAbbr(int month) {
+        if (month == 1) return "Jan";
+        if (month == 2) return "Feb";
+        if (month == 3) return "Mar";
+        if (month == 4) return "Apr";
+        if (month == 5) return "May";
+        if (month == 6) return "Jun";
+        if (month == 7) return "Jul";
+        if (month == 8) return "Aug";
+        if (month == 9) return "Sep";
+        if (month == 10) return "Oct";
+        if (month == 11) return "Nov";
+        return "Dec";
+    }
+    private static String monthName(int month) {
+        if (month == 1) return "January";
+        if (month == 2) return "February";
+        if (month == 3) return "March";
+        if (month == 4) return "April";
+        if (month == 5) return "May";
+        if (month == 6) return "June";
+        if (month == 7) return "July";
+        if (month == 8) return "August";
+        if (month == 9) return "September";
+        if (month == 10) return "October";
+        if (month == 11) return "November";
+        return "December";
+    }
+
+    private static String two(int value) {
+        return IO.strPrintf("%02d", value);
+    }
+
+    private static String three(int value) {
+        if (value < 10) return "00" + IO.strPrintf("%d", value);
+        if (value < 100) return "0" + IO.strPrintf("%d", value);
+        return IO.strPrintf("%d", value);
+    }
+
+    static String asctime(Array tm) {
+        int mday = (int)tm[Time.TM_MDAY];
+        String day = IO.strPrintf("%d", mday);
+        if (mday < 10) day = " " + day;
+        return Time.weekdayAbbr((int)tm[Time.TM_WDAY]) + " "
+            + Time.monthAbbr((int)tm[Time.TM_MON]) + " " + day + " "
+            + Time.two((int)tm[Time.TM_HOUR]) + ":" + Time.two((int)tm[Time.TM_MIN]) + ":"
+            + Time.two((int)tm[Time.TM_SEC]) + " " + IO.strPrintf("%d", (int)tm[Time.TM_YEAR]);
+    }
+
+    static String ctime(double seconds = -1.7976931348623157e308) {
+        return Time.asctime(Time.localtime(seconds));
+    }
+
+    static String strftime(String format, Array tm) {
+        int year = (int)tm[Time.TM_YEAR];
+        int month = (int)tm[Time.TM_MON];
+        int mday = (int)tm[Time.TM_MDAY];
+        int hour = (int)tm[Time.TM_HOUR];
+        int minute = (int)tm[Time.TM_MIN];
+        int second = (int)tm[Time.TM_SEC];
+        int wday = (int)tm[Time.TM_WDAY];
+        int yday = (int)tm[Time.TM_YDAY];
+        String out = "";
+        int i = 0;
+        while (i < format.size()) {
+            char current = format[i];
+            if (current != '%') {
+                out += current;
+                i = i + 1;
+                continue;
+            }
+            i = i + 1;
+            if (i >= format.size())
+                throw new ArgumentException("Time.strftime: the format ends with '%'");
+            char kind = format[i];
+            i = i + 1;
+            if (kind == 'Y') {
+                out += IO.strPrintf("%d", year);
+            } else if (kind == 'y') {
+                out += Time.two((int)Time.floorMod((long)year, 100l));
+            } else if (kind == 'm') {
+                out += Time.two(month);
+            } else if (kind == 'd') {
+                out += Time.two(mday);
+            } else if (kind == 'e') {
+                if (mday < 10) out += " ";
+                out += IO.strPrintf("%d", mday);
+            } else if (kind == 'H') {
+                out += Time.two(hour);
+            } else if (kind == 'I') {
+                int shortHour = hour % 12;
+                if (shortHour == 0) shortHour = 12;
+                out += Time.two(shortHour);
+            } else if (kind == 'M') {
+                out += Time.two(minute);
+            } else if (kind == 'S') {
+                out += Time.two(second);
+            } else if (kind == 'p') {
+                if (hour < 12) out += "AM";
+                else out += "PM";
+            } else if (kind == 'a') {
+                out += Time.weekdayAbbr(wday);
+            } else if (kind == 'A') {
+                out += Time.weekdayName(wday);
+            } else if (kind == 'b' || kind == 'h') {
+                out += Time.monthAbbr(month);
+            } else if (kind == 'B') {
+                out += Time.monthName(month);
+            } else if (kind == 'j') {
+                out += Time.three(yday);
+            } else if (kind == 'w') {
+                out += IO.strPrintf("%d", (wday + 1) % 7);
+            } else if (kind == 'u') {
+                out += IO.strPrintf("%d", wday + 1);
+            } else if (kind == 'n') {
+                out += '\n';
+            } else if (kind == 't') {
+                out += '\t';
+            } else if (kind == 'F') {
+                out += IO.strPrintf("%d", year) + "-" + Time.two(month) + "-" + Time.two(mday);
+            } else if (kind == 'T') {
+                out += Time.two(hour) + ":" + Time.two(minute) + ":" + Time.two(second);
+            } else if (kind == 'R') {
+                out += Time.two(hour) + ":" + Time.two(minute);
+            } else if (kind == 'D' || kind == 'x') {
+                out += Time.two(month) + "/" + Time.two(mday) + "/"
+                    + Time.two((int)Time.floorMod((long)year, 100l));
+            } else if (kind == 'X') {
+                out += Time.two(hour) + ":" + Time.two(minute) + ":" + Time.two(second);
+            } else if (kind == 'c') {
+                out += Time.weekdayAbbr(wday) + " " + Time.monthAbbr(month) + " ";
+                if (mday < 10) out += " ";
+                out += IO.strPrintf("%d", mday) + " " + Time.two(hour) + ":"
+                    + Time.two(minute) + ":" + Time.two(second) + " "
+                    + IO.strPrintf("%d", year);
+            } else if (kind == '%') {
+                out += '%';
+            } else {
+                throw new ArgumentException("Time.strftime: unsupported directive \"%"
+                    + IO.charToString(kind) + "\"");
+            }
+        }
+        return out;
+    }
+
+    private static int lowerCode(int code) {
+        if (code >= 65 && code <= 90) return code + 32;
+        return code;
+    }
+
+    private static int matchesWord(String text, int position, String word) {
+        if (position + word.size() > text.size()) return 0;
+        int i = 0;
+        while (i < word.size()) {
+            if (Time.lowerCode((int)text[position + i]) != Time.lowerCode((int)word[i])) return 0;
+            i = i + 1;
+        }
+        return 1;
+    }
+
+    private static int matchMonth(String text, int position, Refer widthRef) {
+        int month = 12;
+        while (month >= 1) {
+            String word = Time.monthName(month);
+            if (Time.matchesWord(text, position, word) == 1) {
+                (int)widthRef = word.size();
+                return month;
+            }
+            month = month - 1;
+        }
+        month = 12;
+        while (month >= 1) {
+            String word = Time.monthAbbr(month);
+            if (Time.matchesWord(text, position, word) == 1) {
+                (int)widthRef = word.size();
+                return month;
+            }
+            month = month - 1;
+        }
+        (int)widthRef = 0;
+        return 0;
+    }
+
+    private static int matchWeekday(String text, int position, Refer widthRef) {
+        int wday = 6;
+        while (wday >= 0) {
+            String word = Time.weekdayName(wday);
+            if (Time.matchesWord(text, position, word) == 1) {
+                (int)widthRef = word.size();
+                return wday;
+            }
+            wday = wday - 1;
+        }
+        wday = 6;
+        while (wday >= 0) {
+            String word = Time.weekdayAbbr(wday);
+            if (Time.matchesWord(text, position, word) == 1) {
+                (int)widthRef = word.size();
+                return wday;
+            }
+            wday = wday - 1;
+        }
+        (int)widthRef = 0;
+        return -1;
+    }
+
+    private static String readDigits(String text, Refer positionRef, int least, int most) {
+        int position = (int)positionRef;
+        int start = position;
+        while (position < text.size() && position - start < most
+            && IO.isDigitCode((int)text[position]) == 1)
+            position = position + 1;
+        if (position - start < least)
+            throw new ArgumentException("Time.strptime: expected a number at position "
+                + IO.strPrintf("%d", start));
+        (int)positionRef = position;
+        return IO.cut(IO.drop(text, start), position - start);
+    }
+
+    static Array strptime(String text, String format) {
+        int year = 1900;
+        int month = 1;
+        int mday = 1;
+        int hour = 0;
+        int minute = 0;
+        int second = 0;
+        int shortHour = -1;
+        int afternoon = -1;
+        int position = 0;
+        int width = 0;
+
+        Refer positionRef = position;
+        Refer widthRef = width;
+        int i = 0;
+        while (i < format.size()) {
+            char current = format[i];
+            if (current != '%') {
+                if (IO.isSpaceCode((int)current) == 1) {
+
+                    while (position < text.size() && IO.isSpaceCode((int)text[position]) == 1)
+                        position = position + 1;
+                    i = i + 1;
+                    continue;
+                }
+                if (position >= text.size() || text[position] != current)
+                    throw new ArgumentException("Time.strptime: expected \""
+                        + IO.charToString(current) + "\" at position "
+                        + IO.strPrintf("%d", position));
+                position = position + 1;
+                i = i + 1;
+                continue;
+            }
+            i = i + 1;
+            if (i >= format.size())
+                throw new ArgumentException("Time.strptime: the format ends with '%'");
+            char kind = format[i];
+            i = i + 1;
+            if (kind == 'Y') {
+                year = (int)IO.toLong(Time.readDigits(text, positionRef, 1, 4), 10);
+            } else if (kind == 'y') {
+                int shortYear = (int)IO.toLong(Time.readDigits(text, positionRef, 1, 2), 10);
+
+                if (shortYear < 69) year = 2000 + shortYear;
+                else year = 1900 + shortYear;
+            } else if (kind == 'm') {
+                month = (int)IO.toLong(Time.readDigits(text, positionRef, 1, 2), 10);
+            } else if (kind == 'd' || kind == 'e') {
+
+                int afterBlank = (int)positionRef;
+                while (afterBlank < text.size() && (int)text[afterBlank] == 32) afterBlank = afterBlank + 1;
+                (int)positionRef = afterBlank;
+                mday = (int)IO.toLong(Time.readDigits(text, positionRef, 1, 2), 10);
+            } else if (kind == 'j') {
+                int yday = (int)IO.toLong(Time.readDigits(text, positionRef, 1, 3), 10);
+                if (yday < 1 || yday > 366)
+                    throw new ArgumentException("Time.strptime: the day of the year is out of range");
+
+                month = 0;
+                mday = yday;
+            } else if (kind == 'H') {
+                hour = (int)IO.toLong(Time.readDigits(text, positionRef, 1, 2), 10);
+            } else if (kind == 'I') {
+                shortHour = (int)IO.toLong(Time.readDigits(text, positionRef, 1, 2), 10);
+            } else if (kind == 'M') {
+                minute = (int)IO.toLong(Time.readDigits(text, positionRef, 1, 2), 10);
+            } else if (kind == 'S') {
+                second = (int)IO.toLong(Time.readDigits(text, positionRef, 1, 2), 10);
+            } else if (kind == 'f') {
+
+                Time.readDigits(text, positionRef, 1, 6);
+            } else if (kind == 'p') {
+                if (Time.matchesWord(text, position, "AM") == 1) {
+                    afternoon = 0;
+                    position = position + 2;
+                } else if (Time.matchesWord(text, position, "PM") == 1) {
+                    afternoon = 1;
+                    position = position + 2;
+                } else {
+                    throw new ArgumentException("Time.strptime: expected \"AM\" or \"PM\" at position "
+                        + IO.strPrintf("%d", position));
+                }
+            } else if (kind == 'a' || kind == 'A') {
+                if (Time.matchWeekday(text, position, widthRef) < 0)
+                    throw new ArgumentException("Time.strptime: expected a weekday at position "
+                        + IO.strPrintf("%d", position));
+                position = position + width;
+            } else if (kind == 'b' || kind == 'B' || kind == 'h') {
+                int found = Time.matchMonth(text, position, widthRef);
+                if (found == 0)
+                    throw new ArgumentException("Time.strptime: expected a month name at position "
+                        + IO.strPrintf("%d", position));
+                month = found;
+                position = position + width;
+            } else if (kind == 'w' || kind == 'u') {
+                Time.readDigits(text, positionRef, 1, 1);
+            } else if (kind == 'F') {
+                year = (int)IO.toLong(Time.readDigits(text, positionRef, 1, 4), 10);
+                if (position >= text.size() || text[position] != '-')
+                    throw new ArgumentException("Time.strptime: expected \"-\" at position "
+                        + IO.strPrintf("%d", position));
+                position = position + 1;
+                month = (int)IO.toLong(Time.readDigits(text, positionRef, 1, 2), 10);
+                if (position >= text.size() || text[position] != '-')
+                    throw new ArgumentException("Time.strptime: expected \"-\" at position "
+                        + IO.strPrintf("%d", position));
+                position = position + 1;
+                mday = (int)IO.toLong(Time.readDigits(text, positionRef, 1, 2), 10);
+            } else if (kind == 'T' || kind == 'R' || kind == 'X') {
+                hour = (int)IO.toLong(Time.readDigits(text, positionRef, 1, 2), 10);
+                if (position >= text.size() || text[position] != ':')
+                    throw new ArgumentException("Time.strptime: expected \":\" at position "
+                        + IO.strPrintf("%d", position));
+                position = position + 1;
+                minute = (int)IO.toLong(Time.readDigits(text, positionRef, 1, 2), 10);
+                if (kind != 'R') {
+                    if (position >= text.size() || text[position] != ':')
+                        throw new ArgumentException("Time.strptime: expected \":\" at position "
+                            + IO.strPrintf("%d", position));
+                    position = position + 1;
+                    second = (int)IO.toLong(Time.readDigits(text, positionRef, 1, 2), 10);
+                }
+            } else if (kind == 'D' || kind == 'x') {
+                month = (int)IO.toLong(Time.readDigits(text, positionRef, 1, 2), 10);
+                if (position >= text.size() || text[position] != '/')
+                    throw new ArgumentException("Time.strptime: expected \"/\" at position "
+                        + IO.strPrintf("%d", position));
+                position = position + 1;
+                mday = (int)IO.toLong(Time.readDigits(text, positionRef, 1, 2), 10);
+                if (position >= text.size() || text[position] != '/')
+                    throw new ArgumentException("Time.strptime: expected \"/\" at position "
+                        + IO.strPrintf("%d", position));
+                position = position + 1;
+                int shortYear = (int)IO.toLong(Time.readDigits(text, positionRef, 1, 2), 10);
+                if (shortYear < 69) year = 2000 + shortYear;
+                else year = 1900 + shortYear;
+            } else if (kind == 'c') {
+                if (Time.matchWeekday(text, position, widthRef) < 0)
+                    throw new ArgumentException("Time.strptime: expected a weekday at position "
+                        + IO.strPrintf("%d", position));
+                position = position + width;
+                while (position < text.size() && IO.isSpaceCode((int)text[position]) == 1)
+                    position = position + 1;
+                int found = Time.matchMonth(text, position, widthRef);
+                if (found == 0)
+                    throw new ArgumentException("Time.strptime: expected a month name at position "
+                        + IO.strPrintf("%d", position));
+                month = found;
+                position = position + width;
+                while (position < text.size() && IO.isSpaceCode((int)text[position]) == 1)
+                    position = position + 1;
+                mday = (int)IO.toLong(Time.readDigits(text, positionRef, 1, 2), 10);
+                while (position < text.size() && IO.isSpaceCode((int)text[position]) == 1)
+                    position = position + 1;
+                hour = (int)IO.toLong(Time.readDigits(text, positionRef, 1, 2), 10);
+                if (position >= text.size() || text[position] != ':')
+                    throw new ArgumentException("Time.strptime: expected \":\" at position "
+                        + IO.strPrintf("%d", position));
+                position = position + 1;
+                minute = (int)IO.toLong(Time.readDigits(text, positionRef, 1, 2), 10);
+                if (position >= text.size() || text[position] != ':')
+                    throw new ArgumentException("Time.strptime: expected \":\" at position "
+                        + IO.strPrintf("%d", position));
+                position = position + 1;
+                second = (int)IO.toLong(Time.readDigits(text, positionRef, 1, 2), 10);
+                while (position < text.size() && IO.isSpaceCode((int)text[position]) == 1)
+                    position = position + 1;
+                year = (int)IO.toLong(Time.readDigits(text, positionRef, 1, 4), 10);
+            } else if (kind == 'n' || kind == 't') {
+                while (position < text.size() && IO.isSpaceCode((int)text[position]) == 1)
+                    position = position + 1;
+            } else if (kind == '%') {
+                if (position >= text.size() || text[position] != '%')
+                    throw new ArgumentException("Time.strptime: expected \"%\" at position "
+                        + IO.strPrintf("%d", position));
+                position = position + 1;
+            } else {
+                throw new ArgumentException("Time.strptime: unsupported directive \"%"
+                    + IO.charToString(kind) + "\"");
+            }
+
+            position = (int)positionRef;
+        }
+        if (position < text.size())
+            throw new ArgumentException("Time.strptime: the text has "
+                + IO.strPrintf("%d", text.size() - position) + " unused characters");
+
+        if (month == 0) {
+            long days = Time.daysFromCivil(year, 1, 1) + (long)mday - 1l;
+            Array civil = Time.civilFromDays(days);
+            year = (int)civil[0];
+            month = (int)civil[1];
+            mday = (int)civil[2];
+        }
+        if (month < 1 || month > 12)
+            throw new ArgumentException("Time.strptime: the month is out of range");
+        if (mday < 1 || mday > Time.daysInMonth(year, month))
+            throw new ArgumentException("Time.strptime: the day is out of range for that month");
+        if (shortHour >= 0) {
+            if (shortHour < 1 || shortHour > 12)
+                throw new ArgumentException("Time.strptime: the 12 hour clock is out of range");
+            hour = shortHour % 12;
+            if (afternoon == 1) hour = hour + 12;
+        }
+        if (hour < 0 || hour > 23)
+            throw new ArgumentException("Time.strptime: the hour is out of range");
+        if (minute < 0 || minute > 59)
+            throw new ArgumentException("Time.strptime: the minute is out of range");
+        if (second < 0 || second > 61)
+            throw new ArgumentException("Time.strptime: the second is out of range");
+
+        long days = Time.daysFromCivil(year, month, mday);
+        Array tm = new Array(24);
+        tm.push_back(year);
+        tm.push_back(month);
+        tm.push_back(mday);
+        tm.push_back(hour);
+        tm.push_back(minute);
+        tm.push_back(second);
+        tm.push_back((int)Time.floorMod(days + 3l, 7l));
+        tm.push_back((int)(days - Time.daysFromCivil(year, 1, 1) + 1l));
+        tm.push_back(-1);
+        return tm;
+    }
+}
