@@ -55,6 +55,13 @@ class Math() {
     static double clamp(double x, double minV, double maxV) {
         return Math.max(Math.min(x, maxV), minV);
     }
+    static double sgn(double x) {
+
+        if (x != x) return x;
+        if (x > 0.0) return 1.0;
+        if (x < 0.0) return -1.0;
+        return x;
+    }
     static long gcd(long x, long y) {
 
         long a = x;

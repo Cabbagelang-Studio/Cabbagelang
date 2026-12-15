@@ -867,12 +867,23 @@ class BitSet() {
     }
 }
 
-class Entries() {
+private class EntryNode() {
+    Generic key;
+    Generic value;
+    EntryNode left;
+    EntryNode right;
+    EntryNode parent;
+    bool red;
+    int count;
+}
+
+private class Entries() {
     private Array keys;
     private Array values;
     private bool ordered;
     private bool unique;
     private bool mapped;
+    private EntryNode root;
 
     void __init__() {
         self.keys = Array.Array();
@@ -880,6 +891,7 @@ class Entries() {
         self.ordered = false;
         self.unique = false;
         self.mapped = false;
+        self.root = null;
     }
 
     static Entries make(bool ordered, bool unique, bool mapped) {
@@ -891,16 +903,18 @@ class Entries() {
     }
 
     int size() {
+        if (self.ordered) return self.weight(self.root);
         return self.keys.size();
     }
 
     bool empty() {
-        return self.keys.size() == 0;
+        return self.size() == 0;
     }
 
     void clear() {
         self.keys.clear();
         self.values.clear();
+        self.root = null;
     }
 
     Entries operator=(Entries other) {
@@ -911,15 +925,20 @@ class Entries() {
         target.ordered = other.ordered;
         target.unique = other.unique;
         target.mapped = other.mapped;
+        target.root = other.copyTree(other.root, null);
         return target;
     }
 
     Generic keyAt(int index) {
-        return self.keys[index];
+        if (!self.ordered) return self.keys[index];
+        EntryNode hit = self.select(index);
+        return hit.key;
     }
 
     Generic valueAt(int index) {
-        return self.values[index];
+        if (!self.ordered) return self.values[index];
+        EntryNode hit = self.select(index);
+        return hit.value;
     }
 
     int find(Generic key) {
@@ -929,53 +948,65 @@ class Entries() {
                 if (self.same(self.keys[i], key)) return i;
             return -1;
         }
-        int low = 0;
-        int high = self.keys.size() - 1;
-        while (low <= high) {
-            int middle = (low + high) / 2;
-            int order = self.compare(self.keys[middle], key);
-            if (order < 0) low = middle + 1;
-            else if (order > 0) high = middle - 1;
-            else {
-                while (middle > 0 && self.compare(self.keys[middle - 1], key) == 0) middle = middle - 1;
-                return middle;
-            }
-        }
-        return -1;
+        int low = self.rankBelow(key);
+        if (low >= self.weight(self.root)) return -1;
+        EntryNode hit = self.select(low);
+        if (self.compare(hit.key, key) != 0) return -1;
+        return low;
     }
 
     int lowerBound(Generic key) {
         self.refuse(key);
-        int low = 0;
-        int high = self.keys.size();
-        while (low < high) {
-            int middle = (low + high) / 2;
-            if (self.compare(self.keys[middle], key) < 0) low = middle + 1;
-            else high = middle;
+        if (!self.ordered) {
+            int total = 0;
+            for (int i = 0; i < self.keys.size(); i = i + 1)
+                if (self.compare(self.keys[i], key) < 0) total = total + 1;
+            return total;
         }
-        return low;
+        return self.rankBelow(key);
     }
 
     int upperBound(Generic key) {
         self.refuse(key);
-        return self.positionOf(key);
+        if (!self.ordered) {
+            int total = 0;
+            for (int i = 0; i < self.keys.size(); i = i + 1)
+                if (self.compare(self.keys[i], key) <= 0) total = total + 1;
+            return total;
+        }
+        return self.rankAbove(key);
     }
 
     bool put(Generic key, Generic value) {
-        int found = self.find(key);
-        if (found >= 0 && self.unique) {
-            if (self.mapped) self.values[found] = value;
-            return false;
+        self.refuse(key);
+        if (!self.ordered) {
+            int found = self.find(key);
+            if (found >= 0 && self.unique) {
+                if (self.mapped) self.values[found] = value;
+                return false;
+            }
+            self.keys.push_back(key);
+            if (self.mapped) self.values.push_back(value);
+            return true;
         }
-
-        self.insert(self.positionOf(key), key, value);
+        if (self.unique) {
+            int found = self.rankBelow(key);
+            if (found < self.rankAbove(key)) {
+                if (self.mapped) {
+                    EntryNode hit = self.select(found);
+                    hit.value = value;
+                }
+                return false;
+            }
+        }
+        self.insertNode(key, value);
         return true;
     }
 
     bool remove(Generic key) {
         int found = self.find(key);
         if (found < 0) return false;
-        self.erase(found);
+        self.eraseAt(found);
         return true;
     }
 
@@ -983,7 +1014,7 @@ class Entries() {
         int removed = 0;
         int found = self.find(key);
         while (found >= 0) {
-            self.erase(found);
+            self.eraseAt(found);
             removed = removed + 1;
             found = self.find(key);
         }
@@ -992,6 +1023,7 @@ class Entries() {
 
     int count(Generic key) {
         self.refuse(key);
+        if (self.ordered) return self.rankAbove(key) - self.rankBelow(key);
         int total = 0;
         for (int i = 0; i < self.keys.size(); i = i + 1)
             if (self.same(self.keys[i], key)) total = total + 1;
@@ -1001,6 +1033,15 @@ class Entries() {
     Array valuesOf(Generic key) {
         self.refuse(key);
         Array found = Array.Array();
+        if (self.ordered) {
+            int low = self.rankBelow(key);
+            int high = self.rankAbove(key);
+            for (int i = low; i < high; i = i + 1) {
+                EntryNode hit = self.select(i);
+                found.push_back(hit.value);
+            }
+            return found;
+        }
         for (int i = 0; i < self.keys.size(); i = i + 1)
             if (self.same(self.keys[i], key)) found.push_back(self.values[i]);
         return found;
@@ -1022,32 +1063,160 @@ class Entries() {
         return Algorithms.order(left, right);
     }
 
-    private int positionOf(Generic key) {
-        if (!self.ordered) return self.keys.size();
-        int low = 0;
-        int high = self.keys.size();
-        while (low < high) {
-            int middle = (low + high) / 2;
-            if (self.compare(self.keys[middle], key) <= 0) low = middle + 1;
-            else high = middle;
+    private int weight(EntryNode node) {
+        if (node == null) return 0;
+        return node.count;
+    }
+
+    private void refresh(EntryNode node) {
+        if (node == null) return;
+        node.count = 1 + self.weight(node.left) + self.weight(node.right);
+    }
+
+    private void recountUp(EntryNode node) {
+        EntryNode walker = node;
+        while (walker != null) {
+            self.refresh(walker);
+            walker = walker.parent;
         }
-        return low;
     }
 
-    private void insert(int at, Generic key, Generic value) {
-        int last = self.keys.size();
-        self.keys.push_back(key);
-        for (int i = last; i > at; i = i - 1)
-            self.keys[i] = self.keys[i - 1];
-        self.keys[at] = key;
-        if (!self.mapped) return;
-        self.values.push_back(value);
-        for (int i = last; i > at; i = i - 1)
-            self.values[i] = self.values[i - 1];
-        self.values[at] = value;
+    private bool isRed(EntryNode node) {
+        if (node == null) return false;
+        return node.red;
     }
 
-    private void erase(int at) {
+    private bool sameNode(EntryNode left, EntryNode right) {
+        if (left == null) return right == null;
+        if (right == null) return false;
+        return Unsafe.objectAddress(left) == Unsafe.objectAddress(right);
+    }
+
+    private void rotateLeft(EntryNode node) {
+        EntryNode top = node.right;
+        node.right = top.left;
+        if (top.left != null) top.left.parent = node;
+        top.parent = node.parent;
+        if (node.parent == null) {
+            self.root = top;
+        } else if (self.sameNode(node.parent.left, node)) {
+            node.parent.left = top;
+        } else {
+            node.parent.right = top;
+        }
+        top.left = node;
+        node.parent = top;
+        self.refresh(node);
+        self.refresh(top);
+    }
+
+    private void rotateRight(EntryNode node) {
+        EntryNode top = node.left;
+        node.left = top.right;
+        if (top.right != null) top.right.parent = node;
+        top.parent = node.parent;
+        if (node.parent == null) {
+            self.root = top;
+        } else if (self.sameNode(node.parent.left, node)) {
+            node.parent.left = top;
+        } else {
+            node.parent.right = top;
+        }
+        top.right = node;
+        node.parent = top;
+        self.refresh(node);
+        self.refresh(top);
+    }
+
+    private void insertNode(Generic key, Generic value) {
+        EntryNode fresh = new EntryNode();
+        fresh.key = key;
+        fresh.value = value;
+        fresh.red = true;
+        fresh.count = 1;
+        if (self.root == null) {
+            self.root = fresh;
+            fresh.red = false;
+            return;
+        }
+        EntryNode walker = self.root;
+        while (true) {
+            if (self.compare(key, walker.key) < 0) {
+                if (walker.left == null) {
+                    walker.left = fresh;
+                    fresh.parent = walker;
+                    break;
+                }
+                walker = walker.left;
+            } else {
+                if (walker.right == null) {
+                    walker.right = fresh;
+                    fresh.parent = walker;
+                    break;
+                }
+                walker = walker.right;
+            }
+        }
+        self.recountUp(fresh.parent);
+        self.fixInsert(fresh);
+    }
+
+    private void fixInsert(EntryNode node) {
+        EntryNode walker = node;
+        while (walker.parent != null && walker.parent.red) {
+            EntryNode parent = walker.parent;
+            EntryNode grand = parent.parent;
+            if (self.sameNode(grand.left, parent)) {
+                EntryNode uncle = grand.right;
+                if (self.isRed(uncle)) {
+                    parent.red = false;
+                    uncle.red = false;
+                    grand.red = true;
+                    walker = grand;
+                } else {
+                    if (self.sameNode(parent.right, walker)) {
+                        walker = parent;
+                        self.rotateLeft(parent);
+                    }
+                    EntryNode holder = walker.parent;
+                    EntryNode top = holder.parent;
+                    holder.red = false;
+                    top.red = true;
+                    self.rotateRight(top);
+                }
+            } else {
+                EntryNode uncle = grand.left;
+                if (self.isRed(uncle)) {
+                    parent.red = false;
+                    uncle.red = false;
+                    grand.red = true;
+                    walker = grand;
+                } else {
+                    if (self.sameNode(parent.left, walker)) {
+                        walker = parent;
+                        self.rotateRight(parent);
+                    }
+                    EntryNode holder = walker.parent;
+                    EntryNode top = holder.parent;
+                    holder.red = false;
+                    top.red = true;
+                    self.rotateLeft(top);
+                }
+            }
+        }
+        if (self.root != null) self.root.red = false;
+    }
+
+    private void eraseAt(int index) {
+        if (!self.ordered) {
+            self.eraseSlot(index);
+            return;
+        }
+        EntryNode victim = self.select(index);
+        self.deleteNode(victim);
+    }
+
+    private void eraseSlot(int at) {
         int last = self.keys.size() - 1;
         for (int i = at; i < last; i = i + 1)
             self.keys[i] = self.keys[i + 1];
@@ -1056,6 +1225,178 @@ class Entries() {
         for (int i = at; i < last; i = i + 1)
             self.values[i] = self.values[i + 1];
         self.values.pop_back();
+    }
+
+    private void deleteNode(EntryNode victim) {
+        EntryNode target = victim;
+        if (target.left != null && target.right != null) {
+            EntryNode successor = self.leftmostOf(target.right);
+            target.key = successor.key;
+            target.value = successor.value;
+            target = successor;
+        }
+        EntryNode child = target.left;
+        if (child == null) child = target.right;
+        EntryNode parent = target.parent;
+        bool leftSide = false;
+        if (parent != null) leftSide = self.sameNode(parent.left, target);
+        bool wasRed = target.red;
+        self.attach(child, parent, leftSide);
+        self.recountUp(parent);
+        if (child != null) {
+            child.red = false;
+            return;
+        }
+        if (!wasRed) self.fixDelete(parent, leftSide);
+    }
+
+    private void attach(EntryNode child, EntryNode parent, bool leftSide) {
+        if (parent == null) {
+            self.root = child;
+        } else if (leftSide) {
+            parent.left = child;
+        } else {
+            parent.right = child;
+        }
+        if (child != null) child.parent = parent;
+    }
+
+    private EntryNode leftmostOf(EntryNode node) {
+        EntryNode walker = node;
+        while (walker.left != null) walker = walker.left;
+        return walker;
+    }
+
+    private EntryNode select(int index) {
+        int total = self.weight(self.root);
+        if (index < 0 || index >= total)
+            throw new RangeException("the container holds no element at that position");
+        EntryNode walker = self.root;
+        int rest = index;
+        while (walker != null) {
+            int left = self.weight(walker.left);
+            if (rest < left) {
+                walker = walker.left;
+            } else if (rest == left) {
+                return walker;
+            } else {
+                rest = rest - left - 1;
+                walker = walker.right;
+            }
+        }
+        throw new RangeException("the container holds no element at that position");
+    }
+
+    private int rankBelow(Generic key) {
+        int rank = 0;
+        EntryNode walker = self.root;
+        while (walker != null) {
+            if (self.compare(walker.key, key) < 0) {
+                rank = rank + self.weight(walker.left) + 1;
+                walker = walker.right;
+            } else {
+                walker = walker.left;
+            }
+        }
+        return rank;
+    }
+
+    private int rankAbove(Generic key) {
+        int rank = 0;
+        EntryNode walker = self.root;
+        while (walker != null) {
+            if (self.compare(walker.key, key) <= 0) {
+                rank = rank + self.weight(walker.left) + 1;
+                walker = walker.right;
+            } else {
+                walker = walker.left;
+            }
+        }
+        return rank;
+    }
+
+    private void fixDelete(EntryNode parent, bool leftSide) {
+        EntryNode walker = null;
+        EntryNode holder = parent;
+        bool side = leftSide;
+        while (holder != null) {
+            if (self.isRed(walker)) break;
+            if (walker != null && self.sameNode(walker, self.root)) break;
+            if (walker == null && self.sameNode(holder, self.root)) break;
+            if (side) {
+                EntryNode brother = holder.right;
+                if (brother == null) break;
+                if (brother.red) {
+                    brother.red = false;
+                    holder.red = true;
+                    self.rotateLeft(holder);
+                    brother = holder.right;
+                    if (brother == null) break;
+                }
+                if (!self.isRed(brother.left) && !self.isRed(brother.right)) {
+                    brother.red = true;
+                    walker = holder;
+                    holder = walker.parent;
+                    if (holder != null) side = self.sameNode(holder.left, walker);
+                } else {
+                    if (!self.isRed(brother.right)) {
+                        if (brother.left != null) brother.left.red = false;
+                        brother.red = true;
+                        self.rotateRight(brother);
+                        brother = holder.right;
+                    }
+                    brother.red = holder.red;
+                    holder.red = false;
+                    if (brother.right != null) brother.right.red = false;
+                    self.rotateLeft(holder);
+                    walker = self.root;
+                    holder = null;
+                }
+            } else {
+                EntryNode brother = holder.left;
+                if (brother == null) break;
+                if (brother.red) {
+                    brother.red = false;
+                    holder.red = true;
+                    self.rotateRight(holder);
+                    brother = holder.left;
+                    if (brother == null) break;
+                }
+                if (!self.isRed(brother.right) && !self.isRed(brother.left)) {
+                    brother.red = true;
+                    walker = holder;
+                    holder = walker.parent;
+                    if (holder != null) side = self.sameNode(holder.left, walker);
+                } else {
+                    if (!self.isRed(brother.left)) {
+                        if (brother.right != null) brother.right.red = false;
+                        brother.red = true;
+                        self.rotateLeft(brother);
+                        brother = holder.left;
+                    }
+                    brother.red = holder.red;
+                    holder.red = false;
+                    if (brother.left != null) brother.left.red = false;
+                    self.rotateRight(holder);
+                    walker = self.root;
+                    holder = null;
+                }
+            }
+        }
+        if (walker != null) walker.red = false;
+    }
+
+    private EntryNode copyTree(EntryNode node, EntryNode parent) {
+        if (node == null) return null;
+        EntryNode made = new EntryNode();
+        made.key = node.key;
+        made.value = node.value;
+        made.red = node.red;
+        made.count = node.count;
+        made.parent = parent;
+        made.left = self.copyTree(node.left, made);
+        made.right = self.copyTree(node.right, made);
+        return made;
     }
 }
 

@@ -277,7 +277,10 @@ void defineArrayMethods(llvm::Module* module, llvm::LLVMContext &context,
         llvm::BasicBlock* ifInvalid = llvm::BasicBlock::Create(context, "ifInvalid", func);
         builder.CreateCondBr(indexValid, ifValid, ifInvalid);
         builder.SetInsertPoint(ifInvalid);
-        builder.CreateRet(llvm_nullptr);
+        llvm::FunctionCallee rangeRaise = module->getOrInsertFunction(
+            "__cabbagelang_raise_array_range", llvm::FunctionType::get(builder.getVoidTy(), false));
+        builder.CreateCall(rangeRaise, {});
+        builder.CreateUnreachable();
         builder.SetInsertPoint(ifValid);
         llvm::Value* dataPtr = builder.CreateLoad(getPtr(context), builder.CreateStructGEP(types["Array"], func->getArg(0), 1));
         llvm::Value* elemSize = builder.CreateLoad(llvm::Type::getInt32Ty(context), builder.CreateStructGEP(types["Array"], func->getArg(0), 4));

@@ -75,7 +75,7 @@ class Main() {
     static void main() {
         String platform = System.platform();
         Main.check(platform.size() > 0, "platform answers a name");
-        Main.check(platform == "win32" || platform == "linux" || platform == "macos", "known platform name");
+        Main.check(platform == "win32" || platform == "linux" || platform == "darwin", "known platform name");
         Main.finish("builtin_system_0");
     }
 }

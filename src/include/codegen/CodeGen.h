@@ -130,6 +130,7 @@ private:
 
     void emitClassTree();
     void emitFunctionArgumentRaise();
+    void emitArrayRangeRaise();
 
     int uniqueId = 0;
     int lableId = 0;

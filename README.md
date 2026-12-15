@@ -2,7 +2,7 @@
 
 > A statically typed, object-oriented language that compiles to native code.
 
-Cabbagelang (Cbg for short) uses `.cbg` source files and ships a compiler named `cabbage`. Current version **4.0.1b0**.
+Cabbagelang (Cbg for short) uses `.cbg` source files and ships a compiler named `cabbage`.
 
 The compiler is written in C++17. A hand-written lexer and recursive-descent parser produce an AST, which is lowered directly to LLVM IR; LLVM emits the object file, and the result is linked into a static executable by LLD on Linux or the MinGW-w64 gcc driver on Windows. The runtime (`libcabbagelang_gc.a`, C11) provides a generational garbage collector and a thin C interop layer.
 

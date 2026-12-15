@@ -503,9 +503,34 @@ void CodeGen::emitFunctionArgumentRaise() {
     builder.CreateUnreachable();
 }
 
+void CodeGen::emitArrayRangeRaise() {
+    llvm::FunctionType* funcType = llvm::FunctionType::get(
+        llvm::Type::getVoidTy(context), {}, false);
+    llvm::Function* func = llvm::cast<llvm::Function>(
+        module->getOrInsertFunction("__cabbagelang_raise_array_range", funcType).getCallee());
+    if (!func->empty()) return;
+    llvm::Function* initFn = module->getFunction("RangeException.__init__");
+    if (!initFn) return;
+    llvm::BasicBlock* entry = llvm::BasicBlock::Create(context, "entry", func);
+    builder.SetInsertPoint(entry);
+
+    llvm::Value* message = getString("Array index out of range")->getValue();
+    llvm::Value* exception = allocGcObject(builder, module.get(), types["RangeException"], getPtr(), DL, false);
+    builder.CreateCall(initFn, {exception, message});
+    builder.CreateStore(exception, __exception_hanging);
+
+    llvm::GlobalVariable* global = module->getGlobalVariable("Types.RangeException");
+    if (!global) return;
+    builder.CreateStore(global->getInitializer(), __exception_hanging_type);
+    llvm::Value* frame = builder.CreateLoad(getPtr(), exceptionHandler);
+    builder.CreateCall(getExceptionalFunction(LONGJMP_FN), {exceptionFrameEnv(frame), builder.getInt32(1)});
+    builder.CreateUnreachable();
+}
+
 void CodeGen::generateMainFunction() {
     emitClassTree();
     emitFunctionArgumentRaise();
+    emitArrayRangeRaise();
     builder.SetInsertPoint(ENTRY_BLOCK_PLACEHOLDER);
     llvm::Function* mainMainFunc = module->getFunction("Main.main");
     if (!mainMainFunc) throw utils::SyntaxErrorException(302, {});
