@@ -45,6 +45,8 @@ set(LLVM_TARGET_COMPONENTS
 
 if(WIN32)
     list(REMOVE_ITEM LLVM_TARGET_COMPONENTS M68k Xtensa)
+    set(LLVM_TARGET_COMPONENTS X86)
+    add_definitions(-DCBG_HOST_TARGET_ONLY)
 endif()
 
 set(CMAKE_CXX_STANDARD 17)
@@ -121,7 +123,7 @@ include_directories(${CMAKE_SOURCE_DIR}/configure)
 
 include_directories(${LLVM_INCLUDE_DIRS} SYSTEM)
 include_directories(${LLD_INCLUDE_DIRS} SYSTEM)
-llvm_map_components_to_libnames(llvm_libs core support irreader passes ${LLVM_TARGET_COMPONENTS})
+llvm_map_components_to_libnames(llvm_libs core support irreader passes ipo ${LLVM_TARGET_COMPONENTS})
 message(STATUS "llvm_libs: ${llvm_libs}")
 if(WIN32)
     list(REMOVE_ITEM LLD_EXPORTED_TARGETS lld)
@@ -130,6 +132,7 @@ message(STATUS "lld_libs:" ${LLD_EXPORTED_TARGETS})
 
 set(SOURCES
     Main.cc
+    cache/Cache.cc
     log/log.cc
     log/colorize.cc
     utils/exceptions.cc

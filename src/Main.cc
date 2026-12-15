@@ -24,6 +24,8 @@
 #include <utils/paths.h>
 #include <compiler/Compiler.h>
 #include <linker/Linker.h>
+#include <cache/Cache.h>
+#include <CompilerInfo.h>
 
 #include <exception>
 #include <filesystem>
@@ -44,6 +46,21 @@ linker::Linker mainLinker;
 namespace {
 
 namespace fs = std::filesystem;
+
+std::string build_flags() {
+    std::string flags = "v=";
+    flags += VERSION;
+    flags += ";opt=";
+    flags += args::cabbage["--optimize"] == true ? "1" : "0";
+    flags += ";bits=";
+    flags += utils::bit_size == utils::BIT_64 ? "64" : "32";
+#if defined(_WIN32)
+    flags += ";os=windows-gnu";
+#else
+    flags += ";os=linux";
+#endif
+    return flags;
+}
 
 int run() {
     const std::string input = args::cabbage.get<std::string>("input");
@@ -72,13 +89,30 @@ int run() {
 
     if (output.empty())
         output = stem;
-    const std::string object = output + ".o";
-    mainCompiler.compile(input.c_str(), object.c_str(), false);
-    mainLinker.link({object}, output);
 
-    std::error_code ec;
+    const bool useCache = args::cabbage["--no-cache"] != true;
+    cache::Cache buildCache(cache::Cache::default_directory());
+    cache::Key cacheKey;
+    cacheKey.root_source = std::filesystem::path(utils::from_utf8(compiler::Compiler::resolve_source_path(input)));
+    cacheKey.flags = build_flags();
+    cacheKey.build_stamp = cache::build_stamp();
 
-    fs::remove(utils::from_utf8(object), ec);
+    fs::path object = utils::from_utf8(output + ".o");
+    bool cached = false;
+    if (useCache) cached = buildCache.lookup(cacheKey, object);
+
+    if (!cached) {
+        object = utils::from_utf8(output + ".o");
+        mainCompiler.compile(input.c_str(), utils::to_utf8(object).c_str(), false);
+        if (useCache) buildCache.commit(cacheKey, object, compiler::Compiler::compiled_files());
+    }
+
+    mainLinker.link({utils::to_utf8(object)}, output);
+
+    if (!cached) {
+        std::error_code ec;
+        fs::remove(object, ec);
+    }
     return 0;
 }
 

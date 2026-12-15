@@ -47,12 +47,12 @@ std::string to_utf8(const std::filesystem::path& path) {
 #endif
 }
 
-std::filesystem::path executable_dir() {
+std::filesystem::path executable_path() {
 #if defined(__linux__)
     std::error_code ec;
     std::filesystem::path exe = std::filesystem::read_symlink("/proc/self/exe", ec);
     if (!ec && !exe.empty())
-        return exe.parent_path();
+        return exe;
 #endif
 
 #if defined(_WIN32)
@@ -63,11 +63,18 @@ std::filesystem::path executable_dir() {
         if (len == 0)
             break;
         if (len < buffer.size())
-            return std::filesystem::path(buffer.substr(0, len)).parent_path();
+            return std::filesystem::path(buffer.substr(0, len));
         buffer.resize(buffer.size() * 2);
     }
 #endif
 
+    return std::filesystem::path();
+}
+
+std::filesystem::path executable_dir() {
+    std::filesystem::path exe = executable_path();
+    if (!exe.empty())
+        return exe.parent_path();
     return std::filesystem::path();
 }
 

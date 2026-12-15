@@ -27,6 +27,8 @@
 
 namespace utils {
 
+std::filesystem::path executable_path();
+
 std::filesystem::path executable_dir();
 
 std::filesystem::path from_utf8(const std::string& text);

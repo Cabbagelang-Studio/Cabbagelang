@@ -46,6 +46,12 @@ void init() {
     cabbage.add_argument("--asm")
         .help("Only generate the assembly file.")
         .flag();
+    cabbage.add_argument("--no-cache")
+        .help("Ignore .__cbg_cache and rebuild from scratch.")
+        .flag();
+    cabbage.add_argument("--verify")
+        .help("Verify the generated IR (slower).")
+        .flag();
 }
 
 }

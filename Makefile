@@ -58,6 +58,6 @@ test-%: $(TEST_DIR)/%.cbg
 	@echo "ok   $*"
 
 clean:
-	$(CMAKE) -E rm -rf $(BUILD_DIR) cabbage libcabbagelang_gc.a $(SRC_DIR)/configure/*.h
+	$(CMAKE) -E rm -rf $(BUILD_DIR) cabbage libcabbagelang_gc.a .__cbg_cache $(SRC_DIR)/configure/*.h
 
 .PHONY: all cabbage configure run test clean

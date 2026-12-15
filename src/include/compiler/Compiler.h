@@ -32,6 +32,7 @@
 #include <fstream>
 #include <string>
 #include <filesystem>
+#include <vector>
 #include <stdio.h>
 #include <llvm/IR/Verifier.h>
 #include <llvm/Passes/PassBuilder.h>
@@ -54,6 +55,7 @@ class Compiler {
         static std::string resolve_source_path(const std::string &name);
         std::string current_filename="";
         std::string current_package="";
+        static const std::vector<std::filesystem::path>& compiled_files();
     private:
 };
 

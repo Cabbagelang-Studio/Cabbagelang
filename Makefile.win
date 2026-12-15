@@ -19,11 +19,6 @@
 # LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
-#
-# Windows build. `make -f Makefile.win`, or the same targets as the POSIX
-# Makefile: all, configure, run, test, clean. Variables may be passed on the
-# command line (make -f Makefile.win LLVM=D:/llvm) or through the environment
-# (LLVM_DIR, CABBAGELANG_MINGW), as the old build.ps1 accepted them.
 
 SHELL := cmd.exe
 
@@ -62,13 +57,15 @@ test: cabbage $(TEST_TARGETS)
 	@echo total=$(words $(TEST_NAMES)) passed=$(words $(TEST_NAMES)) failed=0
 
 test-%: $(TEST_DIR)/%.cbg
-	@if not exist "$(TEST_OUT)" mkdir "$(TEST_OUT)"
+	@if not exist "$(TEST_OUT)" mkdir "$(TEST_OUT)" 2>nul & if not exist "$(TEST_OUT)" exit 1
 	@$(COMPILER) $< -o $(TEST_OUT)\$*.exe > $(TEST_OUT)\$*.log 2>&1 || \
 		( type $(TEST_OUT)\$*.log & exit 1 )
-	@$(TEST_OUT)\$*.exe $(if $(wildcard $(TEST_DIR)\$*.in),< $(TEST_DIR)\$*.in) >> $(TEST_OUT)\$*.log 2>&1 & findstr /C:"PASS $*" $(TEST_OUT)\$*.log >nul || ( echo NO-PASS $* & type $(TEST_OUT)\$*.log & exit 1 )
+	@$(TEST_OUT)\$*.exe $(if $(wildcard $(TEST_DIR)\$*.in),< $(TEST_DIR)\$*.in) >> $(TEST_OUT)\$*.log 2>&1 && \
+		findstr /C:"PASS $*" $(TEST_OUT)\$*.log >nul || \
+		( echo NO-PASS $* & type $(TEST_OUT)\$*.log & exit 1 )
 	@echo ok   $*
 
 clean:
-	$(CMAKE) -E rm -rf $(BUILD_DIR) cabbage.exe libcabbagelang_gc.a $(SRC_DIR)/configure/*.h
+	$(CMAKE) -E rm -rf $(BUILD_DIR) cabbage.exe libffi-8.dll libcabbagelang_gc.a .__cbg_cache $(SRC_DIR)/configure/*.h
 
 .PHONY: all cabbage configure run test clean

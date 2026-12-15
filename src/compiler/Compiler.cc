@@ -24,12 +24,41 @@
 #include <utils/paths.h>
 #include <utils/options.h>
 #include <llvm/Config/llvm-config.h>
+#include <llvm/Transforms/IPO/GlobalDCE.h>
+#include <llvm/Transforms/IPO/GlobalOpt.h>
+#include <llvm/Transforms/IPO/Internalize.h>
 #include <algorithm>
 #include <sstream>
 #include <vector>
 symbols::ClassNames mainClassNames;
 
+namespace {
+
+std::vector<std::filesystem::path> compiling_stack;
+std::vector<std::filesystem::path> imported_files;
+
+bool mustStayExternal(const llvm::GlobalValue& value) {
+    const llvm::StringRef name = value.getName();
+    if (name == "main") return true;
+    if (name.starts_with("llvm.")) return true;
+    return name.size() >= 2 && name[0] == '_' && name[1] == '_';
+}
+
+void pruneUnreachable(llvm::Module& module, llvm::ModuleAnalysisManager& MAM) {
+    llvm::ModulePassManager MPM;
+    MPM.addPass(llvm::InternalizePass(mustStayExternal));
+    MPM.addPass(llvm::GlobalDCEPass());
+    MPM.addPass(llvm::GlobalOptPass());
+    MPM.run(module, MAM);
+}
+
+}
+
 namespace compiler {
+
+const std::vector<std::filesystem::path>& Compiler::compiled_files() {
+    return imported_files;
+}
 
 std::string Compiler::resolve_source_path(const std::string& name) {
     std::string relative = name;
@@ -68,9 +97,6 @@ parser::aNode Compiler::compile(const char* source_file, const char* output_file
         compiler_fatal("Failed to open source file: %s.", source_file);
     }
 
-    static std::vector<std::filesystem::path> compiling_stack;
-
-    static std::vector<std::filesystem::path> imported_files;
     if (!importation) imported_files.clear();
     std::error_code canonical_ec;
     std::filesystem::path canonical_source = std::filesystem::weakly_canonical(source_abs, canonical_ec);
@@ -116,9 +142,12 @@ parser::aNode Compiler::compile(const char* source_file, const char* output_file
     symbols::Value::gen = &codegen;
     llvm::Module* module = codegen.generate(parse_result);
 
+    const bool optimize = args::cabbage["--optimize"] == true;
+    const bool verify = args::cabbage["--verify"] == true || optimize;
+
     if(!module) {
         compiler_fatal("Failed to generate IR.");
-    } else if (llvm::verifyModule(*module, &llvm::errs())) {
+    } else if (verify && llvm::verifyModule(*module, &llvm::errs())) {
         module->print(llvm::outs(), nullptr);
         compiler_fatal("IR verification failed.");
     }
@@ -135,12 +164,12 @@ parser::aNode Compiler::compile(const char* source_file, const char* output_file
     PB.registerCGSCCAnalyses(CGAM);
     PB.crossRegisterProxies(LAM, FAM, CGAM, MAM);
 
-    llvm::ModulePassManager MPM;
-    if (auto Err = PB.parsePassPipeline(MPM, "default<O3>")) {
-        compiler_fatal("Failed to build pipeline: %s.", llvm::toString(std::move(Err)).c_str());
-    }
+    if (optimize) {
+        llvm::ModulePassManager MPM;
+        if (auto Err = PB.parsePassPipeline(MPM, "default<O3>")) {
+            compiler_fatal("Failed to build pipeline: %s.", llvm::toString(std::move(Err)).c_str());
+        }
 
-    if (args::cabbage["--optimize"] == true) {
         MPM.run(*module, MAM);
         if (llvm::verifyModule(*module, &llvm::errs())) {
             module->print(llvm::errs(), nullptr);
@@ -157,19 +186,29 @@ parser::aNode Compiler::compile(const char* source_file, const char* output_file
         return nullptr;
     }
 
-    #define init(x) llvm::Initialize##x##TargetInfos(), \
-                    llvm::Initialize##x##Targets(), \
-                    llvm::Initialize##x##TargetMCs(), \
-                    llvm::Initialize##x##AsmParsers(), \
-                    llvm::Initialize##x##AsmPrinters();
-
-    init(All);
+    pruneUnreachable(*module, MAM);
 
     std::string TargetTriple = llvm::sys::getDefaultTargetTriple();
 #if defined(_WIN32)
 
     if (TargetTriple.find("windows") != std::string::npos)
         TargetTriple = utils::bit_size == utils::BIT_32 ? "i686-w64-windows-gnu" : "x86_64-w64-windows-gnu";
+#endif
+
+    #define init(x) llvm::Initialize##x##TargetInfos(), \
+                    llvm::Initialize##x##Targets(), \
+                    llvm::Initialize##x##TargetMCs(), \
+                    llvm::Initialize##x##AsmParsers(), \
+                    llvm::Initialize##x##AsmPrinters();
+
+#ifdef CBG_HOST_TARGET_ONLY
+    LLVMInitializeX86TargetInfo();
+    LLVMInitializeX86Target();
+    LLVMInitializeX86TargetMC();
+    LLVMInitializeX86AsmParser();
+    LLVMInitializeX86AsmPrinter();
+#else
+    init(All);
 #endif
 
     llvm::Triple TargetTripleObject(TargetTriple);

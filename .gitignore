@@ -24,7 +24,9 @@ build/
 build-win/
 cabbage
 cabbage.exe
+libffi-8.dll
 libcabbagelang_gc.a
 src/configure/*.h
+.__cbg_cache/
 
 .vscode
