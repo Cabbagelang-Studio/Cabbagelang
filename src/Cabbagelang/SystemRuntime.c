@@ -112,6 +112,10 @@ int32_t __cabbagelang_system_setenv(const char* name, const char* value, int32_t
 #endif
 }
 
+void __cabbagelang_system_exit(int32_t status) {
+    exit((int)status);
+}
+
 void __cabbagelang_report_uncaught(const char* message, int32_t length) {
     if (message && length > 0) {
         fprintf(stderr, "Cabbagelang Runtime Panic, aborted: %.*s\n", (int)length, message);

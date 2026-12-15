@@ -454,7 +454,7 @@ The constants in `Types` describe C ABI types: `int`, `short`, `long`, `float`, 
 
 ## Standard Library
 
-The following classes are provided by the compiler and need no `import`: `String`, `Array`, `Generic`, `Refer`, `Function`, `Iterator`, `System` (`args`, `getenv`, `setenv`, `system`, `platform`), `Types`, `Unsafe`, and `Exception` with its subclasses.
+The following classes are provided by the compiler and need no `import`: `String`, `Array`, `Generic`, `Refer`, `Function`, `Iterator`, `System` (`args`, `getenv`, `setenv`, `system`, `platform`, `exit`), `Types`, `Unsafe`, and `Exception` with its subclasses.
 
 Modules under `cbg/` declare `package cbg;` and are imported by module name:
 

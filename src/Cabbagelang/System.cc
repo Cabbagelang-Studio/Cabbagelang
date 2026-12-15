@@ -36,7 +36,9 @@ llvm::Value* stringData(llvm::IRBuilder<>& builder, llvm::Type* stringType, llvm
 }
 
 llvm::Type* llvmType(llvm::LLVMContext& context, const std::string& typeName) {
-    return typeName == "int" ? llvm::Type::getInt32Ty(context) : getPtr(context);
+    if (typeName == "int") return llvm::Type::getInt32Ty(context);
+    if (typeName == "void") return llvm::Type::getVoidTy(context);
+    return getPtr(context);
 }
 
 llvm::Function* declareMethod(llvm::Module* module, llvm::LLVMContext& context,
@@ -122,6 +124,22 @@ void defineSystemPlatform(llvm::Module* module, llvm::LLVMContext& context,
     builder.CreateRet(builder.CreateCall(runtime));
 }
 
+void defineSystemExit(llvm::Module* module, llvm::LLVMContext& context,
+                      std::unordered_map<std::string, codegen::Function*>& functions) {
+    llvm::Function* func = declareMethod(module, context, functions, "System.exit", "void",
+                                         {{"status", "int"}});
+
+    llvm::FunctionType* runtimeType = llvm::FunctionType::get(
+        llvm::Type::getVoidTy(context), {llvm::Type::getInt32Ty(context)}, false);
+    llvm::FunctionCallee runtime = module->getOrInsertFunction("__cabbagelang_system_exit", runtimeType);
+
+    llvm::BasicBlock* entry = llvm::BasicBlock::Create(context, "entry", func);
+    llvm::IRBuilder<> builder(entry);
+    llvm::CallInst* call = builder.CreateCall(runtime, {func->getArg(0)});
+    call->setDoesNotReturn();
+    builder.CreateUnreachable();
+}
+
 }
 
 void defineSystemMethods(llvm::Module* module, llvm::LLVMContext &context,
@@ -144,6 +162,7 @@ void defineSystemMethods(llvm::Module* module, llvm::LLVMContext &context,
     defineSystemGetenv(module, context, functions, types);
     defineSystemSetenv(module, context, functions, types);
     defineSystemPlatform(module, context, functions);
+    defineSystemExit(module, context, functions);
 }
 
 void defineSystemClass(llvm::Module* module, llvm::LLVMContext &context,
@@ -170,6 +189,9 @@ void defineSystemClass(llvm::Module* module, llvm::LLVMContext &context,
 
     codegen::ClassMem* platformFunc = new codegen::ClassMem(codegen::FUNCTION, codegen::STATIC_PUBLIC, "platform", "String");
     classMemMap["System"].push_back(platformFunc);
+
+    codegen::ClassMem* exitFunc = new codegen::ClassMem(codegen::FUNCTION, codegen::STATIC_PUBLIC, "exit", "void");
+    classMemMap["System"].push_back(exitFunc);
 
     defineSystemMethods(module, context, functions, types);
 }

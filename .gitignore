@@ -21,7 +21,9 @@
 # SOFTWARE.
 
 build/
+build-win/
 cabbage
+cabbage.exe
 libcabbagelang_gc.a
 src/configure/*.h
 
