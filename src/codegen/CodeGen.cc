@@ -24,6 +24,7 @@
 #include <codegen/WriteBarrier.h>
 #include <Cabbagelang/UnsafeABI.h>
 #include <llvm/IR/Intrinsics.h>
+#include <llvm/TargetParser/Triple.h>
 #include <functional>
 #include <map>
 #include <set>
@@ -3106,7 +3107,7 @@ llvm::Function* CodeGen::getExceptionalFunction(ExceptionalFnType type) {
 #if defined(_WIN32)
             const bool seh = true;
 #else
-            const bool seh = module->getTargetTriple().find("windows") != llvm::StringRef::npos;
+            const bool seh = llvm::Triple(module->getTargetTriple()).isOSWindows();
 #endif
             llvm::FunctionType *setjmpTy = seh
                 ? llvm::FunctionType::get(llvm::Type::getInt32Ty(context), {getPtr(), getPtr()}, false)
