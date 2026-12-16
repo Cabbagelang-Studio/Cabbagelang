@@ -76,7 +76,7 @@ class Main() {
 }
 ```
 
-Beyond arrays, the standard library ships ordered and unordered sets and maps, `Deque`, `Stack`, `Queue`, `PriorityQueue`, `BitSet`, arbitrary-precision `BigInt`, `DSU`, `Graph` with shortest paths, `ModInt`, and `SparseTable` — enough for most contest-style algorithm work without reaching for C.
+Beyond arrays, the standard library ships ordered and unordered sets and maps, `Deque`, `Stack`, `Queue`, `PriorityQueue`, `BitSet`, arbitrary-precision `BigInt`, `DSU`, `Graph` with shortest paths, spanning trees, topological order and components, `ModInt`, and `SparseTable` — enough for most contest-style algorithm work without reaching for C.
 
 ## Getting Started
 
@@ -467,7 +467,7 @@ Modules under `cbg/` declare `package cbg;` and are imported by module name:
 | Algorithms | `import "Algorithms";` | `swap`, `sort`, `order`, `popcount`, `clz`, `ctz`, `bitWidth`, `rotl`, `rotr`; `Deque`, `Stack`, `Queue`, `PriorityQueue`, `BitSet`, `Set` / `MultiSet`, `Map` / `MultiMap`, and their `Unordered*` variants |
 | Algorithms/BigInt | `import "Algorithms/BigInt";` | Arbitrary-precision integers: `of`, `parse`, `add`, `subtract`, `multiply`, `negate`, `compareTo`, `toString` |
 | Algorithms/DSU | `import "Algorithms/DSU";` | Disjoint-set union: `add`, `find`, `unite`, `same`, `sizeOf`, `elementsOf` |
-| Algorithms/Graph | `import "Algorithms/Graph";` | `Graph`: `addVertex`, `addEdge`, `addArc`, `shortestPaths`, `Floyd` |
+| Algorithms/Graph | `import "Algorithms/Graph";` | `Graph`: `addVertex`, `addEdge`, `addArc`, `shortestPaths`, `Floyd`, `minimumSpanningTree`, `totalWeight`, `topologicalOrder`, `stronglyConnectedComponents`, `vertexBiconnectedComponents`, `edgeBiconnectedComponents` |
 | Algorithms/ModInt | `import "Algorithms/ModInt";` | Modular integers: `of`, `add`, `subtract`, `multiply`, `pow`, `inverse` |
 | Algorithms/SparseTable | `import "Algorithms/SparseTable";` | Static range queries: `query(left, right)`, returning a `double` |
 

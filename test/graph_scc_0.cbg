@@ -1,0 +1,104 @@
+// MIT License
+//
+// Copyright (c) 2027 Cabbagelang Studio
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+package main;
+
+import "IO";
+import "Algorithms/Graph";
+
+class Main() {
+    static int fails = 0;
+
+    static void check(bool ok, String tag) {
+        if (!ok) {
+            IO.printLine("fail " + tag);
+            Main.fails = Main.fails + 1;
+        }
+    }
+
+    static void checkInt(int actual, int expected, String tag) {
+        if (actual != expected) {
+            IO.printf("fail %s: got %d want %d\n", tag, actual, expected);
+            Main.fails = Main.fails + 1;
+        }
+    }
+
+    static void finish(String name) {
+        if (Main.fails == 0) {
+            IO.printLine("PASS " + name);
+        } else {
+            IO.printf("FAILED %d\n", Main.fails);
+        }
+    }
+
+    static bool holds(Array members, Array expected) {
+        if (members.size() != expected.size()) return false;
+        int at = 0;
+        while (at < expected.size()) {
+            int wanted = (int)expected[at];
+            bool found = false;
+            int k = 0;
+            while (k < members.size()) {
+                if ((int)members[k] == wanted) found = true;
+                k = k + 1;
+            }
+            if (!found) return false;
+            at = at + 1;
+        }
+        return true;
+    }
+
+    static void main() {
+        Graph graph = new Graph(6);
+        graph.addArc(0, 1);
+        graph.addArc(1, 2);
+        graph.addArc(2, 0);
+        graph.addArc(2, 3);
+        graph.addArc(3, 4);
+        graph.addArc(4, 3);
+        Array groups = graph.stronglyConnectedComponents();
+        Main.checkInt(groups.size(), 3, "two cycles and one loose vertex");
+        Main.check(Main.holds((Array)groups[0], Array.Array(3, 4)), "the sink cycle comes first");
+        Main.check(Main.holds((Array)groups[1], Array.Array(0, 1, 2)), "the source cycle comes second");
+        Main.check(Main.holds((Array)groups[2], Array.Array(5)), "the loose vertex closes the list");
+        Main.checkInt(((Array)groups[1]).size(), 3, "a cycle joins all of its vertices");
+
+        Graph loose = new Graph(3);
+        Array singles = loose.stronglyConnectedComponents();
+        Main.checkInt(singles.size(), 3, "isolated vertices are separate components");
+        Main.check(Main.holds((Array)singles[0], Array.Array(0)), "the first isolated vertex");
+
+        Graph dag = new Graph(4);
+        dag.addArc(0, 1);
+        dag.addArc(1, 2);
+        dag.addArc(2, 3);
+        Array chain = dag.stronglyConnectedComponents();
+        Main.checkInt(chain.size(), 4, "a chain splits into single vertices");
+        Main.check(Main.holds((Array)chain[0], Array.Array(3)), "the deepest vertex comes first");
+        Main.check(Main.holds((Array)chain[3], Array.Array(0)), "the root comes last");
+
+        Graph empty = new Graph(0);
+        Array nothing = empty.stronglyConnectedComponents();
+        Main.checkInt(nothing.size(), 0, "an empty graph has no components");
+        Main.finish("graph_scc_0");
+    }
+}

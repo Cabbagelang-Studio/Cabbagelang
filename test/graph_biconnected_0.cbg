@@ -1,0 +1,125 @@
+// MIT License
+//
+// Copyright (c) 2027 Cabbagelang Studio
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+package main;
+
+import "IO";
+import "Algorithms/Graph";
+
+class Main() {
+    static int fails = 0;
+
+    static void check(bool ok, String tag) {
+        if (!ok) {
+            IO.printLine("fail " + tag);
+            Main.fails = Main.fails + 1;
+        }
+    }
+
+    static void checkInt(int actual, int expected, String tag) {
+        if (actual != expected) {
+            IO.printf("fail %s: got %d want %d\n", tag, actual, expected);
+            Main.fails = Main.fails + 1;
+        }
+    }
+
+    static void finish(String name) {
+        if (Main.fails == 0) {
+            IO.printLine("PASS " + name);
+        } else {
+            IO.printf("FAILED %d\n", Main.fails);
+        }
+    }
+
+    static bool holds(Array members, Array expected) {
+        if (members.size() != expected.size()) return false;
+        int at = 0;
+        while (at < expected.size()) {
+            int wanted = (int)expected[at];
+            bool found = false;
+            int k = 0;
+            while (k < members.size()) {
+                if ((int)members[k] == wanted) found = true;
+                k = k + 1;
+            }
+            if (!found) return false;
+            at = at + 1;
+        }
+        return true;
+    }
+
+    static Graph ribbon() {
+        Graph graph = new Graph(9);
+        graph.addEdge(0, 1);
+        graph.addEdge(1, 2);
+        graph.addEdge(2, 0);
+        graph.addEdge(2, 3);
+        graph.addEdge(3, 4);
+        graph.addEdge(4, 5);
+        graph.addEdge(5, 3);
+        graph.addEdge(7, 8);
+        graph.addEdge(7, 8);
+        return graph;
+    }
+
+    static void main() {
+        Graph graph = Main.ribbon();
+        Array bridges = graph.edgeBiconnectedComponents();
+        Main.checkInt(bridges.size(), 4, "two cycles, a loose vertex and a doubled edge");
+        Main.check(Main.holds((Array)bridges[0], Array.Array(0, 1, 2)), "the first cycle holds together");
+        Main.check(Main.holds((Array)bridges[1], Array.Array(3, 4, 5)), "the second cycle holds together");
+        Main.check(Main.holds((Array)bridges[2], Array.Array(6)), "the loose vertex stands alone");
+        Main.check(Main.holds((Array)bridges[3], Array.Array(7, 8)), "a doubled edge is not a bridge");
+
+        Array blocks = graph.vertexBiconnectedComponents();
+        Main.checkInt(blocks.size(), 5, "two cycles, two bridges and the loose parts");
+        Main.check(Main.holds((Array)blocks[0], Array.Array(3, 4, 5)), "the far cycle is one block");
+        Main.check(Main.holds((Array)blocks[1], Array.Array(2, 3)), "the bridge is a block of its own");
+        Main.check(Main.holds((Array)blocks[2], Array.Array(0, 1, 2)), "the near cycle is one block");
+        Main.check(Main.holds((Array)blocks[3], Array.Array(6)), "the loose vertex is a block");
+        Main.check(Main.holds((Array)blocks[4], Array.Array(7, 8)), "a doubled edge is one block");
+
+        Graph path = new Graph(3);
+        path.addEdge(0, 1);
+        path.addEdge(1, 2);
+        Array chain = path.vertexBiconnectedComponents();
+        Main.checkInt(chain.size(), 2, "a path splits at each edge");
+        Main.check(Main.holds((Array)chain[0], Array.Array(1, 2)), "the near half of the path");
+        Main.check(Main.holds((Array)chain[1], Array.Array(0, 1)), "the far half of the path");
+
+        Graph ring = new Graph(3);
+        ring.addEdge(0, 1);
+        ring.addEdge(1, 2);
+        ring.addEdge(2, 0);
+        Array ringEdges = ring.edgeBiconnectedComponents();
+        Main.checkInt(ringEdges.size(), 1, "a ring has one edge component");
+        Array ringBlocks = ring.vertexBiconnectedComponents();
+        Main.checkInt(ringBlocks.size(), 1, "a ring has one vertex component");
+
+        Graph empty = new Graph(0);
+        Array noneEdges = empty.edgeBiconnectedComponents();
+        Main.checkInt(noneEdges.size(), 0, "an empty graph has no edge components");
+        Array noneBlocks = empty.vertexBiconnectedComponents();
+        Main.checkInt(noneBlocks.size(), 0, "an empty graph has no vertex components");
+        Main.finish("graph_biconnected_0");
+    }
+}

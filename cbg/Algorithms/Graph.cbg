@@ -22,12 +22,27 @@
 
 package cbg_algorithms_graph;
 
+import "DSU";
+
 class Edge() {
 
     int to;
     int weight;
 
     void __init__(int to = 0, int weight = 1) {
+        self.to = to;
+        self.weight = weight;
+    }
+}
+
+class TreeEdge() {
+
+    int from;
+    int to;
+    int weight;
+
+    void __init__(int from = 0, int to = 0, int weight = 1) {
+        self.from = from;
         self.to = to;
         self.weight = weight;
     }
@@ -207,6 +222,354 @@ class Graph() {
         return matrix;
     }
 
+    Array minimumSpanningTree() {
+        int count = self.edges.size();
+        Array candidates = Array.Array();
+        int from = 0;
+        while (from < count) {
+            Array row = (Array)self.edges[from];
+            int k = 0;
+            while (k < row.size()) {
+                Edge arc = (Edge)row[k];
+                candidates.push_back(new TreeEdge(from, arc.to, arc.weight));
+                k = k + 1;
+            }
+            from = from + 1;
+        }
+        Graph.sortTreeEdges(candidates);
+        DSU groups = new DSU(count);
+        Array tree = Array.Array();
+        int at = 0;
+        while (at < candidates.size()) {
+            TreeEdge candidate = (TreeEdge)candidates[at];
+            if (groups.unite(candidate.from, candidate.to)) tree.push_back(candidate);
+            at = at + 1;
+        }
+        return tree;
+    }
+
+    static long totalWeight(Array tree) {
+        long total = 0l;
+        int at = 0;
+        while (at < tree.size()) {
+            TreeEdge edge = (TreeEdge)tree[at];
+            total = total + (long)edge.weight;
+            at = at + 1;
+        }
+        return total;
+    }
+
+    Array topologicalOrder() {
+        int count = self.edges.size();
+        Array indegrees = Graph.freshInts(count, 0);
+        int from = 0;
+        while (from < count) {
+            Array row = (Array)self.edges[from];
+            int k = 0;
+            while (k < row.size()) {
+                Edge arc = (Edge)row[k];
+                indegrees[arc.to] = (int)indegrees[arc.to] + 1;
+                k = k + 1;
+            }
+            from = from + 1;
+        }
+        Array order = Array.Array();
+        Array queue = Array.Array();
+        int at = 0;
+        while (at < count) {
+            if ((int)indegrees[at] == 0) queue.push_back(at);
+            at = at + 1;
+        }
+        int head = 0;
+        while (head < queue.size()) {
+            int vertex = (int)queue[head];
+            head = head + 1;
+            order.push_back(vertex);
+            Array row = (Array)self.edges[vertex];
+            int k = 0;
+            while (k < row.size()) {
+                Edge arc = (Edge)row[k];
+                int left = (int)indegrees[arc.to] - 1;
+                indegrees[arc.to] = left;
+                if (left == 0) queue.push_back(arc.to);
+                k = k + 1;
+            }
+        }
+        if (order.size() != count)
+            throw new ArgumentException("Graph.topologicalOrder: the graph holds a directed cycle");
+        return order;
+    }
+
+    Array stronglyConnectedComponents() {
+        int count = self.edges.size();
+        Array packed = self.flatAdjacency();
+        Array targets = (Array)packed[0];
+        Array offsets = (Array)packed[1];
+        Array order = Graph.freshInts(count, -1);
+        Array low = Graph.freshInts(count, -1);
+        Array labels = Graph.freshInts(count, -1);
+        Array inside = self.freshFlags(count);
+        Array open = Array.Array();
+        int groups = 0;
+        int counter = 0;
+        int root = 0;
+        while (root < count) {
+            if ((int)order[root] < 0) {
+                order[root] = counter;
+                low[root] = counter;
+                counter = counter + 1;
+                inside[root] = true;
+                open.push_back(root);
+                Array frames = Array.Array();
+                Array cursors = Array.Array();
+                frames.push_back(root);
+                cursors.push_back((int)offsets[root]);
+                while (frames.size() > 0) {
+                    int last = frames.size() - 1;
+                    int vertex = (int)frames[last];
+                    int cursor = (int)cursors[last];
+                    if (cursor < (int)offsets[vertex + 1]) {
+                        cursors[last] = cursor + 1;
+                        int next = (int)targets[cursor];
+                        if ((int)order[next] < 0) {
+                            order[next] = counter;
+                            low[next] = counter;
+                            counter = counter + 1;
+                            inside[next] = true;
+                            open.push_back(next);
+                            frames.push_back(next);
+                            cursors.push_back((int)offsets[next]);
+                        } else {
+                            if ((bool)inside[next]) {
+                                if ((int)order[next] < (int)low[vertex])
+                                    low[vertex] = (int)order[next];
+                            }
+                        }
+                    } else {
+                        frames.pop_back();
+                        cursors.pop_back();
+                        if ((int)low[vertex] == (int)order[vertex]) {
+                            while (true) {
+                                int top = (int)open[open.size() - 1];
+                                open.pop_back();
+                                inside[top] = false;
+                                labels[top] = groups;
+                                if (top == vertex) break;
+                            }
+                            groups = groups + 1;
+                        }
+                        if (frames.size() > 0) {
+                            int above = (int)frames[frames.size() - 1];
+                            if ((int)low[vertex] < (int)low[above])
+                                low[above] = (int)low[vertex];
+                        }
+                    }
+                }
+            }
+            root = root + 1;
+        }
+        return Graph.bucket(labels, count, groups);
+    }
+
+    Array vertexBiconnectedComponents() {
+        int count = self.edges.size();
+        Array packed = self.flatAdjacency();
+        Array targets = (Array)packed[0];
+        Array offsets = (Array)packed[1];
+        Array order = Graph.freshInts(count, -1);
+        Array low = Graph.freshInts(count, -1);
+        Array open = Array.Array();
+        Array components = Array.Array();
+        int counter = 0;
+        int root = 0;
+        while (root < count) {
+            if ((int)order[root] < 0) {
+                order[root] = counter;
+                low[root] = counter;
+                counter = counter + 1;
+                open.push_back(root);
+                Array frames = Array.Array();
+                Array cursors = Array.Array();
+                Array skipped = Array.Array();
+                frames.push_back(root);
+                cursors.push_back((int)offsets[root]);
+                skipped.push_back(false);
+                while (frames.size() > 0) {
+                    int last = frames.size() - 1;
+                    int vertex = (int)frames[last];
+                    int cursor = (int)cursors[last];
+                    if (cursor < (int)offsets[vertex + 1]) {
+                        cursors[last] = cursor + 1;
+                        int next = (int)targets[cursor];
+                        int above = -1;
+                        if (last > 0) above = (int)frames[last - 1];
+                        if (next == above && !(bool)skipped[last]) {
+                            skipped[last] = true;
+                            continue;
+                        }
+                        if ((int)order[next] < 0) {
+                            order[next] = counter;
+                            low[next] = counter;
+                            counter = counter + 1;
+                            open.push_back(next);
+                            frames.push_back(next);
+                            cursors.push_back((int)offsets[next]);
+                            skipped.push_back(false);
+                        } else {
+                            if ((int)order[next] < (int)low[vertex])
+                                low[vertex] = (int)order[next];
+                        }
+                    } else {
+                        frames.pop_back();
+                        cursors.pop_back();
+                        skipped.pop_back();
+                        if (last > 0) {
+                            int above = (int)frames[last - 1];
+                            if ((int)low[vertex] < (int)low[above])
+                                low[above] = (int)low[vertex];
+                            if ((int)low[vertex] >= (int)order[above]) {
+                                Array component = Array.Array();
+                                while (true) {
+                                    int top = (int)open[open.size() - 1];
+                                    open.pop_back();
+                                    component.push_back(top);
+                                    if (top == vertex) break;
+                                }
+                                component.push_back(above);
+                                components.push_back(component);
+                            }
+                        }
+                    }
+                }
+                if ((int)offsets[root] == (int)offsets[root + 1]) {
+                    Array single = Array.Array();
+                    single.push_back(root);
+                    components.push_back(single);
+                }
+                open.clear();
+            }
+            root = root + 1;
+        }
+        return components;
+    }
+
+    Array edgeBiconnectedComponents() {
+        int count = self.edges.size();
+        Array packed = self.flatAdjacency();
+        Array targets = (Array)packed[0];
+        Array offsets = (Array)packed[1];
+        Array seen = Graph.freshInts(count, -1);
+        Array low = Graph.freshInts(count, -1);
+        Array parents = Graph.freshInts(count, -1);
+        int counter = 0;
+        int root = 0;
+        while (root < count) {
+            if ((int)seen[root] < 0) {
+                seen[root] = counter;
+                low[root] = counter;
+                counter = counter + 1;
+                Array frames = Array.Array();
+                Array cursors = Array.Array();
+                Array skipped = Array.Array();
+                frames.push_back(root);
+                cursors.push_back((int)offsets[root]);
+                skipped.push_back(false);
+                while (frames.size() > 0) {
+                    int last = frames.size() - 1;
+                    int vertex = (int)frames[last];
+                    int cursor = (int)cursors[last];
+                    if (cursor < (int)offsets[vertex + 1]) {
+                        cursors[last] = cursor + 1;
+                        int next = (int)targets[cursor];
+                        if (next == (int)parents[vertex] && !(bool)skipped[last]) {
+                            skipped[last] = true;
+                            continue;
+                        }
+                        if ((int)seen[next] < 0) {
+                            parents[next] = vertex;
+                            seen[next] = counter;
+                            low[next] = counter;
+                            counter = counter + 1;
+                            frames.push_back(next);
+                            cursors.push_back((int)offsets[next]);
+                            skipped.push_back(false);
+                        } else {
+                            if ((int)seen[next] < (int)low[vertex])
+                                low[vertex] = (int)seen[next];
+                        }
+                    } else {
+                        frames.pop_back();
+                        cursors.pop_back();
+                        skipped.pop_back();
+                        if (frames.size() > 0) {
+                            int above = (int)frames[frames.size() - 1];
+                            if ((int)low[vertex] < (int)low[above])
+                                low[above] = (int)low[vertex];
+                        }
+                    }
+                }
+            }
+            root = root + 1;
+        }
+        Array labels = Graph.freshInts(count, -1);
+        int groups = 0;
+        int start = 0;
+        while (start < count) {
+            if ((int)labels[start] < 0) {
+                labels[start] = groups;
+                Array pending = Array.Array();
+                pending.push_back(start);
+                while (pending.size() > 0) {
+                    int vertex = (int)pending[pending.size() - 1];
+                    pending.pop_back();
+                    int stop = (int)offsets[vertex + 1];
+                    int k = (int)offsets[vertex];
+                    while (k < stop) {
+                        int next = (int)targets[k];
+                        k = k + 1;
+                        if ((int)labels[next] >= 0) continue;
+                        bool blocked = false;
+                        if ((int)parents[next] == vertex && (int)low[next] > (int)seen[vertex])
+                            blocked = true;
+                        else {
+                            if ((int)parents[vertex] == next && (int)low[vertex] > (int)seen[next])
+                                blocked = true;
+                        }
+                        if (blocked) continue;
+                        labels[next] = groups;
+                        pending.push_back(next);
+                    }
+                }
+                groups = groups + 1;
+            }
+            start = start + 1;
+        }
+        return Graph.bucket(labels, count, groups);
+    }
+
+    private Array flatAdjacency() {
+        Array targets = Array.Array();
+        Array offsets = Array.Array();
+        int count = self.edges.size();
+        int from = 0;
+        while (from < count) {
+            offsets.push_back(targets.size());
+            Array row = (Array)self.edges[from];
+            int k = 0;
+            while (k < row.size()) {
+                Edge arc = (Edge)row[k];
+                targets.push_back(arc.to);
+                k = k + 1;
+            }
+            from = from + 1;
+        }
+        offsets.push_back(targets.size());
+        Array packed = Array.Array();
+        packed.push_back(targets);
+        packed.push_back(offsets);
+        return packed;
+    }
+
     private Array freshDistances(int source) {
         Array distances = Array.Array();
         int at = 0;
@@ -345,6 +708,100 @@ class Graph() {
 
     private void grow(int wanted) {
         while (self.edges.size() < wanted) self.edges.push_back(Array.Array());
+    }
+
+    private static Array freshInts(int count, int value) {
+        Array values = Array.Array();
+        int at = 0;
+        while (at < count) {
+            values.push_back(value);
+            at = at + 1;
+        }
+        return values;
+    }
+
+    private static Array bucket(Array labels, int count, int groups) {
+        Array starts = Graph.freshInts(groups + 1, 0);
+        int vertex = 0;
+        while (vertex < count) {
+            int group = (int)labels[vertex];
+            if (group >= 0) starts[group + 1] = (int)starts[group + 1] + 1;
+            vertex = vertex + 1;
+        }
+        int running = 0;
+        int group = 0;
+        while (group < groups) {
+            running = running + (int)starts[group + 1];
+            starts[group + 1] = running;
+            group = group + 1;
+        }
+        Array filled = Graph.freshInts(groups, 0);
+        Array slots = Graph.freshInts(count, -1);
+        vertex = 0;
+        while (vertex < count) {
+            int mark = (int)labels[vertex];
+            if (mark >= 0) {
+                int slot = (int)starts[mark] + (int)filled[mark];
+                slots[slot] = vertex;
+                filled[mark] = (int)filled[mark] + 1;
+            }
+            vertex = vertex + 1;
+        }
+        Array result = Array.Array();
+        group = 0;
+        while (group < groups) {
+            Array members = Array.Array();
+            int at = (int)starts[group];
+            int stop = (int)starts[group + 1];
+            while (at < stop) {
+                members.push_back((int)slots[at]);
+                at = at + 1;
+            }
+            result.push_back(members);
+            group = group + 1;
+        }
+        return result;
+    }
+
+    private static bool precedes(TreeEdge left, TreeEdge right) {
+        if (left.weight != right.weight) return left.weight < right.weight;
+        if (left.from != right.from) return left.from < right.from;
+        return left.to < right.to;
+    }
+
+    private static void sortTreeEdges(Array items) {
+        int count = items.size();
+        int at = count / 2 - 1;
+        while (at >= 0) {
+            Graph.siftTreeEdges(items, at, count);
+            at = at - 1;
+        }
+        int end = count - 1;
+        while (end > 0) {
+            TreeEdge held = (TreeEdge)items[0];
+            items[0] = items[end];
+            items[end] = held;
+            Graph.siftTreeEdges(items, 0, end);
+            end = end - 1;
+        }
+    }
+
+    private static void siftTreeEdges(Array items, int at, int total) {
+        int position = at;
+        while (true) {
+            int left = position * 2 + 1;
+            int right = left + 1;
+            int largest = position;
+            if (left < total && Graph.precedes((TreeEdge)items[largest], (TreeEdge)items[left]))
+                largest = left;
+            if (right < total && Graph.precedes((TreeEdge)items[largest], (TreeEdge)items[right]))
+                largest = right;
+            if (largest == position) return;
+            TreeEdge held = (TreeEdge)items[position];
+            items[position] = items[largest];
+            items[largest] = held;
+            position = largest;
+        }
     }
 
     private void appendArc(int from, int to, int weight) {

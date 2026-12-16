@@ -1,0 +1,496 @@
+// MIT License
+//
+// Copyright (c) 2027 Cabbagelang Studio
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+package main;
+
+import "IO";
+import "Algorithms/Graph";
+
+class Main() {
+    static int fails = 0;
+    static int seed = 20261217;
+
+    static int roll(int bound) {
+        long next = (long)Main.seed * 48271l + 1l;
+        Main.seed = (int)(next % 2147483647l);
+        return Main.seed % bound;
+    }
+
+    static void check(bool ok, String tag) {
+        if (!ok) {
+            IO.printLine("stress fail: " + tag);
+            Main.fails = Main.fails + 1;
+        }
+    }
+
+    static Array freshInts(int count, int value) {
+        Array values = Array.Array();
+        int at = 0;
+        while (at < count) {
+            values.push_back(value);
+            at = at + 1;
+        }
+        return values;
+    }
+
+    static Array freshFlags(int count) {
+        Array values = Array.Array();
+        int at = 0;
+        while (at < count) {
+            values.push_back(false);
+            at = at + 1;
+        }
+        return values;
+    }
+
+    static int root(Array parent, int vertex) {
+        int at = vertex;
+        while ((int)parent[at] >= 0) at = (int)parent[at];
+        return at;
+    }
+
+    static void close(Array linked, int vertices) {
+        int k = 0;
+        while (k < vertices) {
+            int i = 0;
+            while (i < vertices) {
+                if ((bool)linked[i * vertices + k]) {
+                    int j = 0;
+                    while (j < vertices) {
+                        if ((bool)linked[k * vertices + j]) linked[i * vertices + j] = true;
+                        j = j + 1;
+                    }
+                }
+                i = i + 1;
+            }
+            k = k + 1;
+        }
+    }
+
+    static Array reachOf(int vertices, Array au, Array av) {
+        Array linked = Main.freshFlags(vertices * vertices);
+        int at = 0;
+        while (at < au.size()) {
+            linked[(int)au[at] * vertices + (int)av[at]] = true;
+            at = at + 1;
+        }
+        Main.close(linked, vertices);
+        return linked;
+    }
+
+    static long bruteForest(Array eu, Array ev, Array ew, int vertices) {
+        Array linked = Main.freshFlags(vertices * vertices);
+        int at = 0;
+        while (at < eu.size()) {
+            linked[(int)eu[at] * vertices + (int)ev[at]] = true;
+            linked[(int)ev[at] * vertices + (int)eu[at]] = true;
+            at = at + 1;
+        }
+        Main.close(linked, vertices);
+        int arcs = eu.size();
+        long best = 0l - 1l;
+        int mask = 0;
+        int total = 1 << arcs;
+        while (mask < total) {
+            Array parent = Main.freshInts(vertices, -1);
+            long weight = 0l;
+            bool good = true;
+            int picking = 0;
+            while (picking < arcs) {
+                if (((mask >> picking) & 1) == 1) {
+                    int left = Main.root(parent, (int)eu[picking]);
+                    int right = Main.root(parent, (int)ev[picking]);
+                    if (left == right) {
+                        good = false;
+                        break;
+                    }
+                    parent[right] = left;
+                    weight = weight + (long)(int)ew[picking];
+                }
+                picking = picking + 1;
+            }
+            if (good) {
+                int i = 0;
+                while (i < vertices && good) {
+                    int j = 0;
+                    while (j < vertices) {
+                        if ((bool)linked[i * vertices + j]) {
+                            if (Main.root(parent, i) != Main.root(parent, j)) good = false;
+                        }
+                        j = j + 1;
+                    }
+                    i = i + 1;
+                }
+            }
+            if (good && (best < 0l || weight < best)) best = weight;
+            mask = mask + 1;
+        }
+        return best;
+    }
+
+    static Array bruteComponents(int vertices, Array au, Array av) {
+        Array reach = Main.reachOf(vertices, au, av);
+        Array labels = Main.freshInts(vertices, -1);
+        int groups = 0;
+        int at = 0;
+        while (at < vertices) {
+            if ((int)labels[at] < 0) {
+                labels[at] = groups;
+                int other = at + 1;
+                while (other < vertices) {
+                    bool back = (bool)reach[other * vertices + at];
+                    bool forth = (bool)reach[at * vertices + other];
+                    if (back && forth && (int)labels[other] < 0) labels[other] = groups;
+                    other = other + 1;
+                }
+                groups = groups + 1;
+            }
+            at = at + 1;
+        }
+        Array result = Array.Array();
+        int group = 0;
+        while (group < groups) {
+            Array members = Array.Array();
+            int vertex = 0;
+            while (vertex < vertices) {
+                if ((int)labels[vertex] == group) members.push_back(vertex);
+                vertex = vertex + 1;
+            }
+            result.push_back(members);
+            group = group + 1;
+        }
+        return result;
+    }
+
+    static bool sameMembers(Array members, Array other) {
+        if (members.size() != other.size()) return false;
+        int at = 0;
+        while (at < members.size()) {
+            int wanted = (int)members[at];
+            bool found = false;
+            int k = 0;
+            while (k < other.size()) {
+                if ((int)other[k] == wanted) found = true;
+                k = k + 1;
+            }
+            if (!found) return false;
+            at = at + 1;
+        }
+        return true;
+    }
+
+    static bool sameGroups(Array mine, Array oracle) {
+        if (mine.size() != oracle.size()) return false;
+        Array used = Main.freshFlags(mine.size());
+        int at = 0;
+        while (at < oracle.size()) {
+            bool matched = false;
+            int k = 0;
+            while (k < mine.size() && !matched) {
+                if (!(bool)used[k]) {
+                    if (Main.sameMembers((Array)mine[k], (Array)oracle[at])) {
+                        used[k] = true;
+                        matched = true;
+                    }
+                }
+                k = k + 1;
+            }
+            if (!matched) return false;
+            at = at + 1;
+        }
+        return true;
+    }
+
+    static bool holds(Array members, int vertex) {
+        int at = 0;
+        while (at < members.size()) {
+            if ((int)members[at] == vertex) return true;
+            at = at + 1;
+        }
+        return false;
+    }
+
+    static int internalEdges(Array members, Array eu, Array ev) {
+        int total = 0;
+        int at = 0;
+        while (at < eu.size()) {
+            if (Main.holds(members, (int)eu[at]) && Main.holds(members, (int)ev[at])) total = total + 1;
+            at = at + 1;
+        }
+        return total;
+    }
+
+    static bool blockHolds(Array members, Array eu, Array ev) {
+        int size = members.size();
+        if (size < 3) return true;
+        int dropped = 0;
+        while (dropped < size) {
+            int start = -1;
+            int at = 0;
+            while (at < size) {
+                if (at != dropped && start < 0) start = at;
+                at = at + 1;
+            }
+            Array seen = Main.freshFlags(size);
+            seen[start] = true;
+            Array pending = Array.Array();
+            pending.push_back(start);
+            int position = 0;
+            while (position < pending.size()) {
+                int here = (int)pending[position];
+                position = position + 1;
+                int edge = 0;
+                while (edge < eu.size()) {
+                    int left = (int)eu[edge];
+                    int right = (int)ev[edge];
+                    int next = -1;
+                    if (left == (int)members[here]) next = right;
+                    if (right == (int)members[here]) next = left;
+                    if (next >= 0) {
+                        int target = 0;
+                        while (target < size) {
+                            if (target != dropped && (int)members[target] == next && !(bool)seen[target]) {
+                                seen[target] = true;
+                                pending.push_back(target);
+                            }
+                            target = target + 1;
+                        }
+                    }
+                    edge = edge + 1;
+                }
+            }
+            int reached = 0;
+            int count = 0;
+            while (count < size) {
+                if (count != dropped && (bool)seen[count]) reached = reached + 1;
+                count = count + 1;
+            }
+            if (reached != size - 1) return false;
+            dropped = dropped + 1;
+        }
+        return true;
+    }
+
+    static Array bruteBridges(Array eu, Array ev, int vertices) {
+        Array bridges = Main.freshFlags(eu.size());
+        int skipped = 0;
+        while (skipped < eu.size()) {
+            Array seen = Main.freshFlags(vertices);
+            Array pending = Array.Array();
+            int from = (int)eu[skipped];
+            pending.push_back(from);
+            seen[from] = true;
+            int position = 0;
+            while (position < pending.size()) {
+                int vertex = (int)pending[position];
+                position = position + 1;
+                int edge = 0;
+                while (edge < eu.size()) {
+                    if (edge != skipped) {
+                        int left = (int)eu[edge];
+                        int right = (int)ev[edge];
+                        if (left == vertex && !(bool)seen[right]) {
+                            seen[right] = true;
+                            pending.push_back(right);
+                        }
+                        if (right == vertex && !(bool)seen[left]) {
+                            seen[left] = true;
+                            pending.push_back(left);
+                        }
+                    }
+                    edge = edge + 1;
+                }
+            }
+            if (!(bool)seen[(int)ev[skipped]]) bridges[skipped] = true;
+            skipped = skipped + 1;
+        }
+        return bridges;
+    }
+
+    static Array bruteEdgeGroups(Array eu, Array ev, int vertices) {
+        Array bridges = Main.bruteBridges(eu, ev, vertices);
+        Array labels = Main.freshInts(vertices, -1);
+        int groups = 0;
+        int at = 0;
+        while (at < vertices) {
+            if ((int)labels[at] < 0) {
+                labels[at] = groups;
+                Array pending = Array.Array();
+                pending.push_back(at);
+                int position = 0;
+                while (position < pending.size()) {
+                    int vertex = (int)pending[position];
+                    position = position + 1;
+                    int edge = 0;
+                    while (edge < eu.size()) {
+                        if (!(bool)bridges[edge]) {
+                            int left = (int)eu[edge];
+                            int right = (int)ev[edge];
+                            if (left == vertex && (int)labels[right] < 0) {
+                                labels[right] = groups;
+                                pending.push_back(right);
+                            }
+                            if (right == vertex && (int)labels[left] < 0) {
+                                labels[left] = groups;
+                                pending.push_back(left);
+                            }
+                        }
+                        edge = edge + 1;
+                    }
+                }
+                groups = groups + 1;
+            }
+            at = at + 1;
+        }
+        Array result = Array.Array();
+        int group = 0;
+        while (group < groups) {
+            Array members = Array.Array();
+            int vertex = 0;
+            while (vertex < vertices) {
+                if ((int)labels[vertex] == group) members.push_back(vertex);
+                vertex = vertex + 1;
+            }
+            result.push_back(members);
+            group = group + 1;
+        }
+        return result;
+    }
+
+    static void undirectedTrial(int vertices, int wanted) {
+        Graph graph = new Graph(vertices);
+        Array eu = Array.Array();
+        Array ev = Array.Array();
+        Array ew = Array.Array();
+        int at = 0;
+        while (at < wanted) {
+            int left = Main.roll(vertices);
+            int right = Main.roll(vertices);
+            if (left != right) {
+                int weight = 1 + Main.roll(9);
+                graph.addEdge(left, right, weight);
+                eu.push_back(left);
+                ev.push_back(right);
+                ew.push_back(weight);
+            }
+            at = at + 1;
+        }
+        Array tree = graph.minimumSpanningTree();
+        long grown = Graph.totalWeight(tree);
+        long oracle = Main.bruteForest(eu, ev, ew, vertices);
+        Main.check(grown == oracle, "the spanning forest is the lightest one");
+
+        Array mine = graph.edgeBiconnectedComponents();
+        Array truth = Main.bruteEdgeGroups(eu, ev, vertices);
+        Main.check(Main.sameGroups(mine, truth), "the edge components match the bridges");
+
+        Array blocks = graph.vertexBiconnectedComponents();
+        int covered = 0;
+        int outer = 0;
+        while (outer < blocks.size()) {
+            Array members = (Array)blocks[outer];
+            covered = covered + Main.internalEdges(members, eu, ev);
+            Main.check(Main.blockHolds(members, eu, ev), "every block stays connected after a vertex leaves");
+            int inner = outer + 1;
+            while (inner < blocks.size()) {
+                Array other = (Array)blocks[inner];
+                int common = 0;
+                int count = 0;
+                while (count < members.size()) {
+                    if (Main.holds(other, (int)members[count])) common = common + 1;
+                    count = count + 1;
+                }
+                Main.check(common < 2 || members.size() < 2 || other.size() < 2, "two blocks share at most a cut vertex");
+                inner = inner + 1;
+            }
+            outer = outer + 1;
+        }
+        Main.check(covered == eu.size(), "every edge lives in exactly one block");
+    }
+
+    static void directedTrial(int vertices, int wanted) {
+        Graph graph = new Graph(vertices);
+        Array au = Array.Array();
+        Array av = Array.Array();
+        int at = 0;
+        while (at < wanted) {
+            int left = Main.roll(vertices);
+            int right = Main.roll(vertices);
+            if (left != right) {
+                graph.addArc(left, right);
+                au.push_back(left);
+                av.push_back(right);
+            }
+            at = at + 1;
+        }
+        Array mine = graph.stronglyConnectedComponents();
+        Array truth = Main.bruteComponents(vertices, au, av);
+        Main.check(Main.sameGroups(mine, truth), "the strong components match mutual reachability");
+
+        Array reach = Main.reachOf(vertices, au, av);
+        bool cyclic = false;
+        int vertex = 0;
+        while (vertex < vertices) {
+            if ((bool)reach[vertex * vertices + vertex]) cyclic = true;
+            vertex = vertex + 1;
+        }
+        int caught = 0;
+        Array order = Array.Array();
+        try {
+            order = graph.topologicalOrder();
+        } catch (ArgumentException error) {
+            caught = 1;
+        }
+        Main.check((caught == 1) == cyclic, "a cycle is reported exactly when one exists");
+        if (caught == 0) {
+            Array slots = Main.freshInts(vertices, -1);
+            int step = 0;
+            while (step < order.size()) {
+                slots[(int)order[step]] = step;
+                step = step + 1;
+            }
+            int edge = 0;
+            bool valid = order.size() == vertices;
+            while (edge < au.size()) {
+                if ((int)slots[(int)au[edge]] >= (int)slots[(int)av[edge]]) valid = false;
+                edge = edge + 1;
+            }
+            Main.check(valid, "every arc runs forwards through the order");
+        }
+    }
+
+    static void main() {
+        int round = 0;
+        while (round < 300) {
+            int vertices = 2 + Main.roll(6);
+            int edges = Main.roll(11);
+            Main.undirectedTrial(vertices, edges);
+            Main.directedTrial(vertices, edges);
+            round = round + 1;
+        }
+        if (Main.fails == 0) {
+            IO.printLine("PASS graph_stress_0");
+        } else {
+            IO.printf("FAILED %d\n", Main.fails);
+        }
+    }
+}
