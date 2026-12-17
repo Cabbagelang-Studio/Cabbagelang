@@ -1,0 +1,240 @@
+// MIT License
+//
+// Copyright (c) 2027 Cabbagelang Studio
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+package cbg;
+
+import "IO";
+
+// Thin wrapper around Tcl/Tk. Windows loads tcl86.dll / tk86.dll (or the
+// threaded tcl86t.dll / tk86t.dll) from the executable directory; Linux
+// dlopen()s libtcl8.6.so / libtk8.6.so from the normal library search path.
+class Tk() {
+
+    private static bool prepared = false;
+    private static bool usable = false;
+    private static bool tkLoaded = false;
+
+    private static long interp = 0l;
+    private static String tclLib = "";
+    private static String tkLib = "";
+    private static String lastResult = "";
+    private static String lastError = "";
+
+    private static int dontWait = 2;
+    private static int globalOnly = 1;
+    private static int pumpLimit = 64;
+
+    // --------------------------------------------------------------------
+    // C bridge: every Unsafe.syscall_C call of this module lives in this
+    // block. Swapping in native Tcl/Tk bindings later only touches here.
+    // --------------------------------------------------------------------
+
+    private static bool probeLibrary(String prefix) {
+        long created = Unsafe.syscall_C(prefix + "Tcl_CreateInterp");
+        if (created <= 0l) return false;
+        Unsafe.syscall_C(prefix + "Tcl_DeleteInterp", Types.ptr, created);
+        return true;
+    }
+
+    private static long createInterp() {
+        return Unsafe.syscall_C(Tk.tclLib + "Tcl_CreateInterp");
+    }
+    private static long initTcl(long handle) {
+        return Unsafe.syscall_C(Tk.tclLib + "Tcl_Init", Types.ptr, handle);
+    }
+    private static long deleteInterp(long handle) {
+        return Unsafe.syscall_C(Tk.tclLib + "Tcl_DeleteInterp", Types.ptr, handle);
+    }
+    private static long evalScript(long handle, String script) {
+        return Unsafe.syscall_C(Tk.tclLib + "Tcl_Eval", Types.ptr, handle, Types.ptr, script);
+    }
+    private static long interpResult(long handle) {
+        return Unsafe.syscall_C(Tk.tclLib + "Tcl_GetStringResult", Types.ptr, handle);
+    }
+    private static long getVariable(long handle, String name) {
+        return Unsafe.syscall_C(Tk.tclLib + "Tcl_GetVar", Types.ptr, handle, Types.ptr, name,
+            Types.int, Tk.globalOnly);
+    }
+    private static long setVariable(long handle, String name, String value) {
+        return Unsafe.syscall_C(Tk.tclLib + "Tcl_SetVar", Types.ptr, handle, Types.ptr, name,
+            Types.ptr, value, Types.int, Tk.globalOnly);
+    }
+    private static long oneEvent(int flags) {
+        return Unsafe.syscall_C(Tk.tclLib + "Tcl_DoOneEvent", Types.int, flags);
+    }
+    private static long runMainLoop() {
+        return Unsafe.syscall_C(Tk.tkLib + "Tk_MainLoop");
+    }
+
+    // --------------------------------------------------------------------
+    // Private helpers.
+    // --------------------------------------------------------------------
+
+    private static String textAt(long address) {
+        if (address <= 0l) return "";
+        return String.fromCString(address);
+    }
+
+    private static void prepare() {
+        if (Tk.prepared) return;
+        Tk.prepared = true;
+
+        if (System.platform() != "win32") {
+            Tk.tclLib = "libtcl8.6.so!";
+            Tk.tkLib = "libtk8.6.so!";
+            Tk.usable = Tk.probeLibrary(Tk.tclLib);
+            return;
+        }
+
+        Tk.tclLib = "tcl86!";
+        Tk.tkLib = "tk86!";
+        if (!Tk.probeLibrary(Tk.tclLib)) {
+            Tk.tclLib = "tcl86t!";
+            Tk.tkLib = "tk86t!";
+        }
+        Tk.usable = Tk.probeLibrary(Tk.tclLib);
+    }
+
+    private static void dispose() {
+        if (Tk.interp != 0l) Tk.deleteInterp(Tk.interp);
+        Tk.interp = 0l;
+        Tk.tkLoaded = false;
+    }
+
+    // --------------------------------------------------------------------
+    // Public API.
+    // --------------------------------------------------------------------
+
+    static bool available() {
+        Tk.prepare();
+        return Tk.usable;
+    }
+
+    static bool init() {
+        if (Tk.interp != 0l) return true;
+        Tk.prepare();
+        if (!Tk.usable) {
+            Tk.lastError = "Tcl library not found";
+            return false;
+        }
+        long handle = Tk.createInterp();
+        if (handle <= 0l) {
+            Tk.lastError = "Tcl_CreateInterp failed";
+            return false;
+        }
+        Tk.interp = handle;
+        if (Tk.initTcl(handle) != 0l) {
+            Tk.lastError = "Tcl_Init failed: " + Tk.textAt(Tk.interpResult(handle));
+            Tk.dispose();
+            return false;
+        }
+        if (Tk.eval("package require Tk") != 0) {
+            Tk.lastError = "Tk init failed: " + Tk.lastError;
+            Tk.dispose();
+            return false;
+        }
+        Tk.tkLoaded = true;
+        return true;
+    }
+
+    static int eval(String script) {
+        if (Tk.interp == 0l) {
+            Tk.lastError = "interpreter not initialized";
+            return 1;
+        }
+        long code = Tk.evalScript(Tk.interp, script);
+        String text = Tk.textAt(Tk.interpResult(Tk.interp));
+        if (code == 0l) Tk.lastResult = text;
+        else Tk.lastError = text;
+        return code < 0l ? 1 : (int)code;
+    }
+
+    static String result() {
+        return Tk.lastResult;
+    }
+
+    static String error() {
+        return Tk.lastError;
+    }
+
+    static String getVar(String name) {
+        if (Tk.interp == 0l) return "";
+        return Tk.textAt(Tk.getVariable(Tk.interp, name));
+    }
+
+    static bool setVar(String name, String value) {
+        if (Tk.interp == 0l) return false;
+        return Tk.setVariable(Tk.interp, name, value) > 0l;
+    }
+
+    static int pump() {
+        if (Tk.interp == 0l) return 0;
+        String keptResult = Tk.lastResult;
+        String keptError = Tk.lastError;
+        Tk.eval("update");
+        int handled = 0;
+        while (handled < Tk.pumpLimit) {
+            if (Tk.oneEvent(Tk.dontWait) <= 0l) break;
+            handled = handled + 1;
+        }
+        Tk.lastResult = keptResult;
+        Tk.lastError = keptError;
+        return handled;
+    }
+
+    static void mainLoop() {
+        if (Tk.interp == 0l || !Tk.tkLoaded) return;
+        Tk.runMainLoop();
+    }
+
+    static void close() {
+        if (Tk.interp == 0l) return;
+        // Flush idles first: destroying "." tears the Tk application down, and
+        // idle handlers that run afterwards would report "application has
+        // been destroyed" on stderr.
+        Tk.eval("update");
+        Tk.eval("destroy .");
+        Tk.dispose();
+        Tk.lastResult = "";
+        Tk.lastError = "";
+    }
+
+    static int window(String title, int width, int height) {
+        if (Tk.interp == 0l || !Tk.tkLoaded) return 1;
+        if (!Tk.setVar("cbgTkTitle", title)) return 1;
+        return Tk.eval("wm title . $cbgTkTitle; wm geometry . "
+            + IO.strPrintf("%dx%d", width, height));
+    }
+
+    static int widget(String command, String path, String options) {
+        if (Tk.interp == 0l || !Tk.tkLoaded) return 1;
+        if (command == "" || path == "") return 1;
+        if (options == "") return Tk.eval(command + " " + path);
+        return Tk.eval(command + " " + path + " " + options);
+    }
+
+    static void after(int ms, String script) {
+        if (Tk.interp == 0l) return;
+        if (!Tk.setVar("cbgTkAfter", script)) return;
+        Tk.eval("after " + IO.strPrintf("%d", ms) + " $cbgTkAfter");
+    }
+}

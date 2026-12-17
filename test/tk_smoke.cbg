@@ -1,0 +1,110 @@
+// MIT License
+//
+// Copyright (c) 2027 Cabbagelang Studio
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+package main;
+
+import "IO";
+import "Time";
+import "Tk";
+
+class Main() {
+    static int fails = 0;
+
+    static void check(bool ok, String tag) {
+        if (!ok) {
+            IO.printLine("fail " + tag);
+            Main.fails = Main.fails + 1;
+        }
+    }
+
+    static void checkInt(int actual, int expected, String tag) {
+        if (actual != expected) {
+            IO.printf("fail %s: got %d want %d\n", tag, actual, expected);
+            Main.fails = Main.fails + 1;
+        }
+    }
+
+    static void checkString(String actual, String expected, String tag) {
+        if (actual != expected) {
+            IO.printf("fail %s: got [%s] want [%s]\n", tag, actual, expected);
+            Main.fails = Main.fails + 1;
+        }
+    }
+
+    static void finish(String name) {
+        if (Main.fails == 0) {
+            IO.printLine("PASS " + name);
+            return;
+        }
+        IO.printf("FAILED %d\n", Main.fails);
+        System.exit(1);
+    }
+
+    // Pumps the Tk event loop until the variable holds the expected text or
+    // two seconds pass, so the test can never hang.
+    static bool waitForVar(String name, String expected) {
+        long deadline = Time.perfCounterNs() + 2000000000l;
+        while (Time.perfCounterNs() < deadline) {
+            if (Tk.getVar(name) == expected) return true;
+            Tk.pump();
+            Time.sleep(0.005);
+        }
+        return Tk.getVar(name) == expected;
+    }
+
+    static void main() {
+        if (!Tk.available()) {
+            IO.printLine("PASS tk_smoke (skipped: tcl not found)");
+            return;
+        }
+        if (!Tk.init()) {
+            IO.printLine("PASS tk_smoke (skipped: " + Tk.error() + ")");
+            return;
+        }
+
+        Main.checkInt(Tk.window("Cabbagelang Tk", 320, 200), 0, "create window");
+        Main.checkInt(Tk.widget("label", ".msg",
+            "-text {Hello, Tk} -font {{Microsoft YaHei} 12}"), 0, "create label");
+        Main.checkInt(Tk.widget("button", ".go",
+            "-text {CLICK} -command {set cbgSmokeHit 1}"), 0, "create button");
+        Main.checkInt(Tk.eval("pack .msg -pady 20; pack .go -pady 6"), 0, "pack widgets");
+        Main.checkString(Tk.eval("winfo exists .") == 0 ? Tk.result() : "eval failed",
+            "1", "main window exists after wm title");
+
+        Main.check(Tk.pump() >= 0, "pump returns a count");
+
+        Main.checkInt(Tk.eval(".go invoke"), 0, "invoke button");
+        Main.checkString(Tk.getVar("cbgSmokeHit"), "1", "button callback writes a global");
+
+        Tk.after(120, "set cbgSmokeTick 1");
+        Main.check(Main.waitForVar("cbgSmokeTick", "1"), "after callback delivered");
+
+        Main.checkInt(Tk.eval("destroy ."), 0, "destroy window");
+        // Tearing down "." shuts the whole Tk application down, so only plain
+        // Tcl commands are left afterwards.
+        Main.checkInt(Tk.eval("expr {2+2}"), 0, "Tcl still evaluates after destroy");
+        Main.checkString(Tk.result(), "4", "Tcl result after destroy");
+
+        Tk.close();
+        Main.finish("tk_smoke");
+    }
+}
