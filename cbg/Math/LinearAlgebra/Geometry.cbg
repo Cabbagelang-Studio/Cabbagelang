@@ -1,0 +1,512 @@
+// MIT License
+//
+// Copyright (c) 2027 Cabbagelang Studio
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+package cbg_linalg;
+
+import "Math";
+import "IO";
+import "Math/LinearAlgebra/Vector";
+import "Math/LinearAlgebra/Matrix";
+
+// Unit quaternion used to describe rotations without gimbal lock.
+class Quaternion() {
+
+    private double wComponent;
+
+    private double xComponent;
+
+    private double yComponent;
+
+    private double zComponent;
+
+    static Quaternion identity() {
+        Quaternion result = new Quaternion();
+        result.wComponent = 1.0;
+        result.xComponent = 0.0;
+        result.yComponent = 0.0;
+        result.zComponent = 0.0;
+        return result;
+    }
+
+    static Quaternion of(double w, double x, double y, double z) {
+        Quaternion result = new Quaternion();
+        result.wComponent = w;
+        result.xComponent = x;
+        result.yComponent = y;
+        result.zComponent = z;
+        return result;
+    }
+
+    // Rotation of the given angle (radians) around the axis, which does not need
+    // to be normalized.
+    static Quaternion fromAxisAngle(Vector axis, double angle) {
+        if (axis == null) throw new NullPointerException("Quaternion.fromAxisAngle: the axis is null");
+        if (axis.size() != 3) throw new ArgumentException("Quaternion.fromAxisAngle: the axis must have three components");
+        double length = axis.norm();
+        if (length == 0.0) throw new ArgumentException("Quaternion.fromAxisAngle: the axis must not be zero");
+        double half = 0.5 * angle;
+        double sine = Math.sin(half) / length;
+        Quaternion result = new Quaternion();
+        result.wComponent = Math.cos(half);
+        result.xComponent = axis.get(0) * sine;
+        result.yComponent = axis.get(1) * sine;
+        result.zComponent = axis.get(2) * sine;
+        return result;
+    }
+
+    // Intrinsic roll about x, pitch about y and yaw about z.
+    static Quaternion fromEuler(double roll, double pitch, double yaw) {
+        double halfRoll = 0.5 * roll;
+        double halfPitch = 0.5 * pitch;
+        double halfYaw = 0.5 * yaw;
+        double cr = Math.cos(halfRoll);
+        double sr = Math.sin(halfRoll);
+        double cp = Math.cos(halfPitch);
+        double sp = Math.sin(halfPitch);
+        double cy = Math.cos(halfYaw);
+        double sy = Math.sin(halfYaw);
+        Quaternion result = new Quaternion();
+        result.wComponent = cr * cp * cy + sr * sp * sy;
+        result.xComponent = sr * cp * cy - cr * sp * sy;
+        result.yComponent = cr * sp * cy + sr * cp * sy;
+        result.zComponent = cr * cp * sy - sr * sp * cy;
+        return result;
+    }
+
+    static Quaternion fromRotationMatrix(Matrix matrix) {
+        if (matrix == null) throw new NullPointerException("Quaternion.fromRotationMatrix: the matrix is null");
+        if (matrix.rows() != 3 || matrix.columns() != 3)
+            throw new ArgumentException("Quaternion.fromRotationMatrix: the matrix must be three by three");
+        double trace = matrix.get(0, 0) + matrix.get(1, 1) + matrix.get(2, 2);
+        Quaternion result = new Quaternion();
+        if (trace > 0.0) {
+            double scale = Math.sqrt(trace + 1.0) * 2.0;
+            result.wComponent = 0.25 * scale;
+            result.xComponent = (matrix.get(2, 1) - matrix.get(1, 2)) / scale;
+            result.yComponent = (matrix.get(0, 2) - matrix.get(2, 0)) / scale;
+            result.zComponent = (matrix.get(1, 0) - matrix.get(0, 1)) / scale;
+        } else if (matrix.get(0, 0) > matrix.get(1, 1) && matrix.get(0, 0) > matrix.get(2, 2)) {
+            double scale = Math.sqrt(1.0 + matrix.get(0, 0) - matrix.get(1, 1) - matrix.get(2, 2)) * 2.0;
+            result.wComponent = (matrix.get(2, 1) - matrix.get(1, 2)) / scale;
+            result.xComponent = 0.25 * scale;
+            result.yComponent = (matrix.get(0, 1) + matrix.get(1, 0)) / scale;
+            result.zComponent = (matrix.get(0, 2) + matrix.get(2, 0)) / scale;
+        } else if (matrix.get(1, 1) > matrix.get(2, 2)) {
+            double scale = Math.sqrt(1.0 + matrix.get(1, 1) - matrix.get(0, 0) - matrix.get(2, 2)) * 2.0;
+            result.wComponent = (matrix.get(0, 2) - matrix.get(2, 0)) / scale;
+            result.xComponent = (matrix.get(0, 1) + matrix.get(1, 0)) / scale;
+            result.yComponent = 0.25 * scale;
+            result.zComponent = (matrix.get(1, 2) + matrix.get(2, 1)) / scale;
+        } else {
+            double scale = Math.sqrt(1.0 + matrix.get(2, 2) - matrix.get(0, 0) - matrix.get(1, 1)) * 2.0;
+            result.wComponent = (matrix.get(1, 0) - matrix.get(0, 1)) / scale;
+            result.xComponent = (matrix.get(0, 2) + matrix.get(2, 0)) / scale;
+            result.yComponent = (matrix.get(1, 2) + matrix.get(2, 1)) / scale;
+            result.zComponent = 0.25 * scale;
+        }
+        return result.normalized();
+    }
+
+    double w() {
+        return self.wComponent;
+    }
+
+    double x() {
+        return self.xComponent;
+    }
+
+    double y() {
+        return self.yComponent;
+    }
+
+    double z() {
+        return self.zComponent;
+    }
+
+    double norm() {
+        return Math.sqrt(self.wComponent * self.wComponent + self.xComponent * self.xComponent + self.yComponent * self.yComponent + self.zComponent * self.zComponent);
+    }
+
+    Quaternion normalized() {
+        double length = self.norm();
+        if (length == 0.0) throw new ArithmeticException("Quaternion.normalized: the quaternion is zero");
+        Quaternion result = new Quaternion();
+        result.wComponent = self.wComponent / length;
+        result.xComponent = self.xComponent / length;
+        result.yComponent = self.yComponent / length;
+        result.zComponent = self.zComponent / length;
+        return result;
+    }
+
+    Quaternion conjugate() {
+        Quaternion result = new Quaternion();
+        result.wComponent = self.wComponent;
+        result.xComponent = 0.0 - self.xComponent;
+        result.yComponent = 0.0 - self.yComponent;
+        result.zComponent = 0.0 - self.zComponent;
+        return result;
+    }
+
+    Quaternion inverse() {
+        double square = self.wComponent * self.wComponent + self.xComponent * self.xComponent + self.yComponent * self.yComponent + self.zComponent * self.zComponent;
+        if (square == 0.0) throw new ArithmeticException("Quaternion.inverse: the quaternion is zero");
+        Quaternion result = self.conjugate();
+        result.wComponent = result.wComponent / square;
+        result.xComponent = result.xComponent / square;
+        result.yComponent = result.yComponent / square;
+        result.zComponent = result.zComponent / square;
+        return result;
+    }
+
+    Quaternion multiply(Quaternion other) {
+        if (other == null) throw new NullPointerException("Quaternion.multiply: the operand is null");
+        Quaternion result = new Quaternion();
+        result.wComponent = self.wComponent * other.wComponent - self.xComponent * other.xComponent - self.yComponent * other.yComponent - self.zComponent * other.zComponent;
+        result.xComponent = self.wComponent * other.xComponent + self.xComponent * other.wComponent + self.yComponent * other.zComponent - self.zComponent * other.yComponent;
+        result.yComponent = self.wComponent * other.yComponent - self.xComponent * other.zComponent + self.yComponent * other.wComponent + self.zComponent * other.xComponent;
+        result.zComponent = self.wComponent * other.zComponent + self.xComponent * other.yComponent - self.yComponent * other.xComponent + self.zComponent * other.wComponent;
+        return result;
+    }
+
+    Quaternion add(Quaternion other) {
+        if (other == null) throw new NullPointerException("Quaternion.add: the operand is null");
+        Quaternion result = new Quaternion();
+        result.wComponent = self.wComponent + other.wComponent;
+        result.xComponent = self.xComponent + other.xComponent;
+        result.yComponent = self.yComponent + other.yComponent;
+        result.zComponent = self.zComponent + other.zComponent;
+        return result;
+    }
+
+    Quaternion scale(double factor) {
+        Quaternion result = new Quaternion();
+        result.wComponent = self.wComponent * factor;
+        result.xComponent = self.xComponent * factor;
+        result.yComponent = self.yComponent * factor;
+        result.zComponent = self.zComponent * factor;
+        return result;
+    }
+
+    double dot(Quaternion other) {
+        if (other == null) throw new NullPointerException("Quaternion.dot: the operand is null");
+        return self.wComponent * other.wComponent + self.xComponent * other.xComponent + self.yComponent * other.yComponent + self.zComponent * other.zComponent;
+    }
+
+    // Rotates a three dimensional vector, v' = q v q^-1 in its compact form.
+    Vector rotate(Vector vector) {
+        if (vector == null) throw new NullPointerException("Quaternion.rotate: the vector is null");
+        if (vector.size() != 3) throw new ArgumentException("Quaternion.rotate: the vector must have three components");
+        Vector axis = Vector.of(Array.Array(self.xComponent, self.yComponent, self.zComponent));
+        Vector crossed = axis.cross(vector);
+        Vector doubled = crossed.scale(2.0);
+        Vector diagonal = axis.cross(doubled);
+        Vector shifted = doubled.scale(self.wComponent);
+        Vector first = vector.add(shifted);
+        return first.add(diagonal);
+    }
+
+    Matrix toRotationMatrix() {
+        double w = self.wComponent;
+        double x = self.xComponent;
+        double y = self.yComponent;
+        double z = self.zComponent;
+        double square = w * w + x * x + y * y + z * z;
+        if (square == 0.0) throw new ArithmeticException("Quaternion.toRotationMatrix: the quaternion is zero");
+        Matrix result = Matrix.zeros(3, 3);
+        result.set(0, 0, 1.0 - 2.0 * (y * y + z * z) / square);
+        result.set(0, 1, 2.0 * (x * y - z * w) / square);
+        result.set(0, 2, 2.0 * (x * z + y * w) / square);
+        result.set(1, 0, 2.0 * (x * y + z * w) / square);
+        result.set(1, 1, 1.0 - 2.0 * (x * x + z * z) / square);
+        result.set(1, 2, 2.0 * (y * z - x * w) / square);
+        result.set(2, 0, 2.0 * (x * z - y * w) / square);
+        result.set(2, 1, 2.0 * (y * z + x * w) / square);
+        result.set(2, 2, 1.0 - 2.0 * (x * x + y * y) / square);
+        return result;
+    }
+
+    // Shortest path interpolation between two orientations.
+    Quaternion slerp(Quaternion other, double ratio) {
+        if (other == null) throw new NullPointerException("Quaternion.slerp: the operand is null");
+        double cosine = self.dot(other);
+        Quaternion target = other;
+        if (cosine < 0.0) {
+            target = other.scale(0.0 - 1.0);
+            cosine = 0.0 - cosine;
+        }
+        if (cosine > 0.9995) {
+            Quaternion left = self.scale(1.0 - ratio);
+            Quaternion rightPart = target.scale(ratio);
+            Quaternion blended = left.add(rightPart);
+            return blended.normalized();
+        }
+        double angle = Math.acos(cosine);
+        double sine = Math.sin(angle);
+        double first = Math.sin((1.0 - ratio) * angle) / sine;
+        double second = Math.sin(ratio * angle) / sine;
+        Quaternion leftPart = self.scale(first);
+        Quaternion rightPart = target.scale(second);
+        Quaternion blended = leftPart.add(rightPart);
+        return blended.normalized();
+    }
+
+    Quaternion operator*(Quaternion other) {
+        return self.multiply(other);
+    }
+
+    String toString() {
+        String w = IO.strPrintf("%.4f", self.wComponent);
+        String x = IO.strPrintf("%.4f", self.xComponent);
+        String y = IO.strPrintf("%.4f", self.yComponent);
+        String z = IO.strPrintf("%.4f", self.zComponent);
+        return "(" + w + ", " + x + ", " + y + ", " + z + ")";
+    }
+}
+
+// Rigid transformation: a rotation followed by a translation.
+class Transform() {
+
+    private Matrix rotation;
+
+    private Vector translation;
+
+    static Transform identity() {
+        Transform result = new Transform();
+        result.rotation = Matrix.identity(3);
+        result.translation = Vector.zeros(3);
+        return result;
+    }
+
+    static Transform fromTranslation(Vector offset) {
+        if (offset == null) throw new NullPointerException("Transform.fromTranslation: the offset is null");
+        if (offset.size() != 3) throw new ArgumentException("Transform.fromTranslation: the offset must have three components");
+        Transform result = Transform.identity();
+        result.translation = offset.copy();
+        return result;
+    }
+
+    static Transform fromRotation(Matrix matrix) {
+        if (matrix == null) throw new NullPointerException("Transform.fromRotation: the matrix is null");
+        if (matrix.rows() != 3 || matrix.columns() != 3)
+            throw new ArgumentException("Transform.fromRotation: the matrix must be three by three");
+        Transform result = Transform.identity();
+        result.rotation = matrix.copy();
+        return result;
+    }
+
+    static Transform fromAxisAngle(Vector axis, double angle) {
+        Quaternion value = Quaternion.fromAxisAngle(axis, angle);
+        return Transform.fromQuaternion(value);
+    }
+
+    static Transform fromQuaternion(Quaternion value) {
+        if (value == null) throw new NullPointerException("Transform.fromQuaternion: the quaternion is null");
+        Transform result = Transform.identity();
+        result.rotation = value.toRotationMatrix();
+        return result;
+    }
+
+    static Transform fromEuler(double roll, double pitch, double yaw) {
+        Quaternion value = Quaternion.fromEuler(roll, pitch, yaw);
+        return Transform.fromQuaternion(value);
+    }
+
+    static Transform fromMatrix(Matrix matrix) {
+        if (matrix == null) throw new NullPointerException("Transform.fromMatrix: the matrix is null");
+        if (matrix.rows() != 4 || matrix.columns() != 4)
+            throw new ArgumentException("Transform.fromMatrix: the matrix must be four by four");
+        Transform result = Transform.identity();
+        int row = 0;
+        while (row < 3) {
+            int column = 0;
+            while (column < 3) {
+                result.rotation.set(row, column, matrix.get(row, column));
+                column = column + 1;
+            }
+            result.translation.set(row, matrix.get(row, 3));
+            row = row + 1;
+        }
+        return result;
+    }
+
+    Matrix rotationMatrix() {
+        return self.rotation.copy();
+    }
+
+    Vector translationVector() {
+        return self.translation.copy();
+    }
+
+    // Applies the transformation to a point, including the translation.
+    Vector apply(Vector point) {
+        if (point == null) throw new NullPointerException("Transform.apply: the point is null");
+        if (point.size() != 3) throw new ArgumentException("Transform.apply: the point must have three components");
+        Vector rotated = self.rotation * point;
+        return rotated + self.translation;
+    }
+
+    // Applies only the rotation, which is what directions and normals need.
+    Vector applyDirection(Vector direction) {
+        if (direction == null) throw new NullPointerException("Transform.applyDirection: the direction is null");
+        if (direction.size() != 3)
+            throw new ArgumentException("Transform.applyDirection: the direction must have three components");
+        Vector rotated = self.rotation * direction;
+        return rotated;
+    }
+
+    // Returns the transformation that applies `other` first and then this one.
+    Transform compose(Transform other) {
+        if (other == null) throw new NullPointerException("Transform.compose: the operand is null");
+        Transform result = Transform.identity();
+        result.rotation = self.rotation * other.rotation;
+        Vector moved = self.rotation * other.translation;
+        result.translation = moved + self.translation;
+        return result;
+    }
+
+    Transform inverse() {
+        Transform result = Transform.identity();
+        Matrix transposed = self.rotation.transpose();
+        result.rotation = transposed;
+        Vector shifted = transposed * self.translation;
+        result.translation = shifted.negate();
+        return result;
+    }
+
+    Matrix toMatrix() {
+        Matrix result = Matrix.identity(4);
+        int row = 0;
+        while (row < 3) {
+            int column = 0;
+            while (column < 3) {
+                result.set(row, column, self.rotation.get(row, column));
+                column = column + 1;
+            }
+            result.set(row, 3, self.translation.get(row));
+            row = row + 1;
+        }
+        return result;
+    }
+
+    Quaternion toQuaternion() {
+        return Quaternion.fromRotationMatrix(self.rotation);
+    }
+
+    String toString() {
+        Matrix rotationText = self.rotation;
+        String body = rotationText.toString();
+        String offset = self.translation.toString();
+        return "Transform(rotation=" + body + ", translation=" + offset + ")";
+    }
+}
+
+// Plane in Hessian normal form: n . x + d = 0 with n normalized.
+class Plane() {
+
+    private Vector normalVector;
+
+    private double offsetValue;
+
+    static Plane of(Vector normal, double offset) {
+        if (normal == null) throw new NullPointerException("Plane.of: the normal is null");
+        if (normal.size() != 3) throw new ArgumentException("Plane.of: the normal must have three components");
+        double length = normal.norm();
+        if (length == 0.0) throw new ArgumentException("Plane.of: the normal must not be zero");
+        Plane result = new Plane();
+        result.normalVector = normal.scale(1.0 / length);
+        result.offsetValue = offset / length;
+        return result;
+    }
+
+    static Plane throughPoint(Vector point, Vector normal) {
+        if (point == null) throw new NullPointerException("Plane.throughPoint: the point is null");
+        if (normal == null) throw new NullPointerException("Plane.throughPoint: the normal is null");
+        if (point.size() != 3) throw new ArgumentException("Plane.throughPoint: the point must have three components");
+        if (normal.size() != 3) throw new ArgumentException("Plane.throughPoint: the normal must have three components");
+        double length = normal.norm();
+        if (length == 0.0) throw new ArgumentException("Plane.throughPoint: the normal must not be zero");
+        Plane result = new Plane();
+        result.normalVector = normal.scale(1.0 / length);
+        result.offsetValue = 0.0 - result.normalVector.dot(point);
+        return result;
+    }
+
+    static Plane throughPoints(Vector first, Vector second, Vector third) {
+        if (first == null || second == null || third == null)
+            throw new NullPointerException("Plane.throughPoints: the points are null");
+        Vector left = second.subtract(first);
+        Vector right = third.subtract(first);
+        Vector normal = left.cross(right);
+        if (normal.norm() == 0.0)
+            throw new ArgumentException("Plane.throughPoints: the points are collinear");
+        return Plane.throughPoint(first, normal);
+    }
+
+    Vector normal() {
+        return self.normalVector.copy();
+    }
+
+    double offset() {
+        return self.offsetValue;
+    }
+
+    double signedDistance(Vector point) {
+        if (point == null) throw new NullPointerException("Plane.signedDistance: the point is null");
+        if (point.size() != 3) throw new ArgumentException("Plane.signedDistance: the point must have three components");
+        return self.normalVector.dot(point) + self.offsetValue;
+    }
+
+    double distance(Vector point) {
+        return Math.abs(self.signedDistance(point));
+    }
+
+    Vector project(Vector point) {
+        double signed = self.signedDistance(point);
+        Vector shifted = self.normalVector.scale(signed);
+        return point.subtract(shifted);
+    }
+
+    Plane flip() {
+        Plane result = new Plane();
+        result.normalVector = self.normalVector.negate();
+        result.offsetValue = 0.0 - self.offsetValue;
+        return result;
+    }
+
+    // Intersection with the line origin + t * direction.
+    Vector intersectLine(Vector origin, Vector direction) {
+        if (origin == null || direction == null)
+            throw new NullPointerException("Plane.intersectLine: the arguments are null");
+        double slope = self.normalVector.dot(direction);
+        if (slope == 0.0) throw new ArithmeticException("Plane.intersectLine: the line is parallel to the plane");
+        double distance = self.signedDistance(origin);
+        double step = (0.0 - distance) / slope;
+        Vector moved = direction.scale(step);
+        return origin.add(moved);
+    }
+
+    String toString() {
+        String normalText = self.normalVector.toString();
+        String offsetText = IO.strPrintf("%.4f", self.offsetValue);
+        return "Plane(normal=" + normalText + ", offset=" + offsetText + ")";
+    }
+}

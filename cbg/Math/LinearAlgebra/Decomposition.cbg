@@ -1,0 +1,1859 @@
+// MIT License
+//
+// Copyright (c) 2027 Cabbagelang Studio
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+package cbg_linalg;
+
+import "Math";
+import "Math/LinearAlgebra/Vector";
+import "Math/LinearAlgebra/Matrix";
+import "Math/LinearAlgebra/Complex";
+
+// LU factorization with partial pivoting: P A = L U.
+//
+// The factors share one matrix, the unit lower triangle holds L and the upper
+// triangle holds U, exactly as LAPACK's getrf does.
+class LU() {
+
+    private Matrix combined;
+
+    private Array permuted;
+
+    private int parity;
+
+    private int pivotCount;
+
+    private bool degenerate;
+
+    private double threshold;
+
+    static LU of(Matrix source) {
+        if (source == null) throw new NullPointerException("LU.of: the matrix is null");
+        if (!source.isSquare()) throw new ArgumentException("LU.of: the matrix must be square");
+        int size = source.rows();
+        LU result = new LU();
+        result.combined = source.copy();
+        result.permuted = Array.Array();
+        int index = 0;
+        while (index < size) {
+            result.permuted.push_back(index);
+            index = index + 1;
+        }
+        result.parity = 1;
+        result.pivotCount = 0;
+        result.degenerate = false;
+        double scale = result.combined.maxAbs();
+        if (scale == 0.0) scale = 1.0;
+        result.threshold = scale * 1e-14;
+        int step = 0;
+        while (step < size) {
+            int pivot = step;
+            double best = Math.abs(result.combined.get(step, step));
+            int row = step + 1;
+            while (row < size) {
+                double candidate = Math.abs(result.combined.get(row, step));
+                if (candidate > best) {
+                    best = candidate;
+                    pivot = row;
+                }
+                row = row + 1;
+            }
+            if (best <= result.threshold) {
+                result.degenerate = true;
+            } else {
+                if (pivot != step) {
+                    result.combined.swapRows(pivot, step);
+                    int held = (int)result.permuted[step];
+                    result.permuted[step] = (int)result.permuted[pivot];
+                    result.permuted[pivot] = held;
+                    result.parity = 0 - result.parity;
+                }
+                result.pivotCount = result.pivotCount + 1;
+                double diagonal = result.combined.get(step, step);
+                row = step + 1;
+                while (row < size) {
+                    double factor = result.combined.get(row, step) / diagonal;
+                    result.combined.set(row, step, factor);
+                    int column = step + 1;
+                    while (column < size) {
+                        result.combined.set(row, column, result.combined.get(row, column) - factor * result.combined.get(step, column));
+                        column = column + 1;
+                    }
+                    row = row + 1;
+                }
+            }
+            step = step + 1;
+        }
+        return result;
+    }
+
+    int size() {
+        return self.combined.rows();
+    }
+
+    bool isSingular() {
+        return self.degenerate;
+    }
+
+    // Number of nonzero pivots, an estimate of the rank.
+    int rank() {
+        return self.pivotCount;
+    }
+
+    int parity() {
+        return self.parity;
+    }
+
+    Array permutation() {
+        return self.permuted;
+    }
+
+    Matrix lower() {
+        int size = self.combined.rows();
+        Matrix result = Matrix.identity(size);
+        int row = 1;
+        while (row < size) {
+            int column = 0;
+            while (column < row) {
+                result.set(row, column, self.combined.get(row, column));
+                column = column + 1;
+            }
+            row = row + 1;
+        }
+        return result;
+    }
+
+    Matrix upper() {
+        int size = self.combined.rows();
+        Matrix result = Matrix.zeros(size, size);
+        int row = 0;
+        while (row < size) {
+            int column = row;
+            while (column < size) {
+                result.set(row, column, self.combined.get(row, column));
+                column = column + 1;
+            }
+            row = row + 1;
+        }
+        return result;
+    }
+
+    double determinant() {
+        if (self.degenerate) return 0.0;
+        double result = (double)self.parity;
+        int index = 0;
+        while (index < self.combined.rows()) {
+            result = result * self.combined.get(index, index);
+            index = index + 1;
+        }
+        return result;
+    }
+
+    // log|det A|, computed as the sum of the logarithms of the pivots so the
+    // result cannot overflow.
+    double logAbsDeterminant() {
+        if (self.degenerate) return Math.nan;
+        double total = 0.0;
+        int index = 0;
+        while (index < self.combined.rows()) {
+            total = total + Math.log(Math.abs(self.combined.get(index, index)));
+            index = index + 1;
+        }
+        return total;
+    }
+
+    Vector solve(Vector right) {
+        if (right == null) throw new NullPointerException("LU.solve: the right hand side is null");
+        int size = self.combined.rows();
+        if (right.size() != size) throw new ArgumentException("LU.solve: the dimensions differ");
+        if (self.degenerate) throw new ArithmeticException("LU.solve: the matrix is singular");
+        Vector work = new Vector(size);
+        int index = 0;
+        while (index < size) {
+            work.set(index, right.get((int)self.permuted[index]));
+            index = index + 1;
+        }
+        index = 0;
+        while (index < size) {
+            double total = work.get(index);
+            int column = 0;
+            while (column < index) {
+                total = total - self.combined.get(index, column) * work.get(column);
+                column = column + 1;
+            }
+            work.set(index, total);
+            index = index + 1;
+        }
+        index = size - 1;
+        while (index >= 0) {
+            double total = work.get(index);
+            int column = index + 1;
+            while (column < size) {
+                total = total - self.combined.get(index, column) * work.get(column);
+                column = column + 1;
+            }
+            double pivot = self.combined.get(index, index);
+            if (pivot == 0.0) throw new ArithmeticException("LU.solve: the matrix is singular");
+            work.set(index, total / pivot);
+            index = index - 1;
+        }
+        return work;
+    }
+
+    Matrix solveMany(Matrix right) {
+        if (right == null) throw new NullPointerException("LU.solveMany: the right hand side is null");
+        int size = self.combined.rows();
+        if (right.rows() != size) throw new ArgumentException("LU.solveMany: the dimensions differ");
+        if (self.degenerate) throw new ArithmeticException("LU.solveMany: the matrix is singular");
+        int width = right.columns();
+        Matrix result = new Matrix(size, width, 0);
+        int column = 0;
+        while (column < width) {
+            Vector lane = new Vector(size);
+            int row = 0;
+            while (row < size) {
+                lane.set(row, right.get((int)self.permuted[row], column));
+                row = row + 1;
+            }
+            row = 0;
+            while (row < size) {
+                double total = lane.get(row);
+                int before = 0;
+                while (before < row) {
+                    total = total - self.combined.get(row, before) * lane.get(before);
+                    before = before + 1;
+                }
+                lane.set(row, total);
+                row = row + 1;
+            }
+            row = size - 1;
+            while (row >= 0) {
+                double total = lane.get(row);
+                int after = row + 1;
+                while (after < size) {
+                    total = total - self.combined.get(row, after) * lane.get(after);
+                    after = after + 1;
+                }
+                double pivot = self.combined.get(row, row);
+                if (pivot == 0.0) throw new ArithmeticException("LU.solveMany: the matrix is singular");
+                lane.set(row, total / pivot);
+                row = row - 1;
+            }
+            row = 0;
+            while (row < size) {
+                result.set(row, column, lane.get(row));
+                row = row + 1;
+            }
+            column = column + 1;
+        }
+        return result;
+    }
+
+    Matrix inverse() {
+        return self.solveMany(Matrix.identity(self.combined.rows()));
+    }
+}
+
+// Householder QR factorization: A = Q R with Q orthogonal and R upper
+// triangular. The factors are formed explicitly, which is what the least
+// squares solver needs.
+class QR() {
+
+    private Matrix orthogonal;
+
+    private Matrix triangular;
+
+    private int height;
+
+    private int width;
+
+    static QR of(Matrix source) {
+        if (source == null) throw new NullPointerException("QR.of: the matrix is null");
+        QR result = new QR();
+        result.height = source.rows();
+        result.width = source.columns();
+        result.triangular = source.copy();
+        result.orthogonal = Matrix.identity(result.height);
+        int limit = result.height;
+        if (result.width < limit) limit = result.width;
+        int step = 0;
+        while (step < limit) {
+            double norm = 0.0;
+            int row = step;
+            while (row < result.height) {
+                double value = result.triangular.get(row, step);
+                norm = norm + value * value;
+                row = row + 1;
+            }
+            norm = Math.sqrt(norm);
+            if (norm == 0.0) {
+                step = step + 1;
+            } else {
+                double leading = result.triangular.get(step, step);
+                double alpha = leading >= 0.0 ? 0.0 - norm : norm;
+                Vector reflector = new Vector(result.height - step);
+                reflector.set(0, leading - alpha);
+                row = step + 1;
+                while (row < result.height) {
+                    reflector.set(row - step, result.triangular.get(row, step));
+                    row = row + 1;
+                }
+                double energy = 0.0;
+                int position = 0;
+                while (position < reflector.size()) {
+                    double value = reflector.get(position);
+                    energy = energy + value * value;
+                    position = position + 1;
+                }
+                if (energy == 0.0) {
+                    step = step + 1;
+                } else {
+                    double beta = 2.0 / energy;
+                    int column = step;
+                    while (column < result.width) {
+                        double total = 0.0;
+                        position = 0;
+                        while (position < reflector.size()) {
+                            total = total + reflector.get(position) * result.triangular.get(step + position, column);
+                            position = position + 1;
+                        }
+                        double factor = beta * total;
+                        position = 0;
+                        while (position < reflector.size()) {
+                            result.triangular.set(step + position, column, result.triangular.get(step + position, column) - factor * reflector.get(position));
+                            position = position + 1;
+                        }
+                        column = column + 1;
+                    }
+                    row = 0;
+                    while (row < result.height) {
+                        double total = 0.0;
+                        position = 0;
+                        while (position < reflector.size()) {
+                            total = total + reflector.get(position) * result.orthogonal.get(row, step + position);
+                            position = position + 1;
+                        }
+                        double factor = beta * total;
+                        position = 0;
+                        while (position < reflector.size()) {
+                            result.orthogonal.set(row, step + position, result.orthogonal.get(row, step + position) - factor * reflector.get(position));
+                            position = position + 1;
+                        }
+                        row = row + 1;
+                    }
+                    row = step + 1;
+                    while (row < result.height) {
+                        result.triangular.set(row, step, 0.0);
+                        row = row + 1;
+                    }
+                    step = step + 1;
+                }
+            }
+        }
+        return result;
+    }
+
+    int rows() {
+        return self.height;
+    }
+
+    int columns() {
+        return self.width;
+    }
+
+    Matrix orthogonalMatrix() {
+        return self.orthogonal.copy();
+    }
+
+    Matrix triangularMatrix() {
+        return self.triangular.copy();
+    }
+
+    // Solves R x = Q^T b by back substitution, which is the least squares
+    // solution whenever the system is overdetermined.
+    Vector solve(Vector right) {
+        if (right == null) throw new NullPointerException("QR.solve: the right hand side is null");
+        if (right.size() != self.height) throw new ArgumentException("QR.solve: the dimensions differ");
+        if (self.width > self.height)
+            throw new ArgumentException("QR.solve: the system is underdetermined, use a pseudo inverse");
+        Vector projected = new Vector(self.width);
+        int column = 0;
+        while (column < self.width) {
+            double total = 0.0;
+            int row = 0;
+            while (row < self.height) {
+                total = total + self.orthogonal.get(row, column) * right.get(row);
+                row = row + 1;
+            }
+            projected.set(column, total);
+            column = column + 1;
+        }
+        int index = self.width - 1;
+        while (index >= 0) {
+            double total = projected.get(index);
+            int after = index + 1;
+            while (after < self.width) {
+                total = total - self.triangular.get(index, after) * projected.get(after);
+                after = after + 1;
+            }
+            double pivot = self.triangular.get(index, index);
+            if (pivot == 0.0) throw new ArithmeticException("QR.solve: the triangular factor is singular");
+            projected.set(index, total / pivot);
+            index = index - 1;
+        }
+        return projected;
+    }
+
+    Matrix solveMany(Matrix right) {
+        if (right == null) throw new NullPointerException("QR.solveMany: the right hand side is null");
+        if (right.rows() != self.height) throw new ArgumentException("QR.solveMany: the dimensions differ");
+        Matrix result = new Matrix(self.width, right.columns(), 0);
+        int lane = 0;
+        while (lane < right.columns()) {
+            Vector target = new Vector(self.height);
+            int row = 0;
+            while (row < self.height) {
+                target.set(row, right.get(row, lane));
+                row = row + 1;
+            }
+            Vector solved = self.solve(target);
+            row = 0;
+            while (row < self.width) {
+                result.set(row, lane, solved.get(row));
+                row = row + 1;
+            }
+            lane = lane + 1;
+        }
+        return result;
+    }
+}
+
+// Cholesky factorization of a symmetric positive definite matrix: A = L L^T.
+class Cholesky() {
+
+    private Matrix factor;
+
+    // Returns null when the matrix is not symmetric positive definite instead of
+    // raising, which lets callers probe a matrix cheaply.
+    static Cholesky attempt(Matrix source) {
+        if (source == null) return null;
+        if (!source.isSquare()) return null;
+        if (!source.isSymmetric(1e-10)) return null;
+        int size = source.rows();
+        Matrix factor = Matrix.zeros(size, size);
+        int row = 0;
+        while (row < size) {
+            int column = 0;
+            while (column <= row) {
+                double total = source.get(row, column);
+                int inner = 0;
+                while (inner < column) {
+                    total = total - factor.get(row, inner) * factor.get(column, inner);
+                    inner = inner + 1;
+                }
+                if (row == column) {
+                    if (total <= 0.0) return null;
+                    factor.set(row, column, Math.sqrt(total));
+                } else {
+                    factor.set(row, column, total / factor.get(column, column));
+                }
+                column = column + 1;
+            }
+            row = row + 1;
+        }
+        Cholesky result = new Cholesky();
+        result.factor = factor;
+        return result;
+    }
+
+    static Cholesky of(Matrix source) {
+        if (source == null) throw new NullPointerException("Cholesky.of: the matrix is null");
+        if (!source.isSquare()) throw new ArgumentException("Cholesky.of: the matrix must be square");
+        if (!source.isSymmetric(1e-10))
+            throw new ArgumentException("Cholesky.of: the matrix must be symmetric");
+        Cholesky result = Cholesky.attempt(source);
+        if (result == null)
+            throw new ArithmeticException("Cholesky.of: the matrix is not positive definite");
+        return result;
+    }
+
+    int size() {
+        return self.factor.rows();
+    }
+
+    Matrix lower() {
+        return self.factor.copy();
+    }
+
+    Matrix upper() {
+        Matrix result = self.factor.transpose();
+        return result;
+    }
+
+    // det A = (det L)^2 = product of the squared diagonal entries.
+    double determinant() {
+        double total = 1.0;
+        int index = 0;
+        while (index < self.factor.rows()) {
+            double diagonal = self.factor.get(index, index);
+            total = total * diagonal * diagonal;
+            index = index + 1;
+        }
+        return total;
+    }
+
+    double logDeterminant() {
+        double total = 0.0;
+        int index = 0;
+        while (index < self.factor.rows()) {
+            total = total + 2.0 * Math.log(self.factor.get(index, index));
+            index = index + 1;
+        }
+        return total;
+    }
+
+    Vector solve(Vector right) {
+        if (right == null) throw new NullPointerException("Cholesky.solve: the right hand side is null");
+        int size = self.factor.rows();
+        if (right.size() != size) throw new ArgumentException("Cholesky.solve: the dimensions differ");
+        Vector work = new Vector(size);
+        int row = 0;
+        while (row < size) {
+            double total = right.get(row);
+            int column = 0;
+            while (column < row) {
+                total = total - self.factor.get(row, column) * work.get(column);
+                column = column + 1;
+            }
+            work.set(row, total / self.factor.get(row, row));
+            row = row + 1;
+        }
+        row = size - 1;
+        while (row >= 0) {
+            double total = work.get(row);
+            int column = row + 1;
+            while (column < size) {
+                total = total - self.factor.get(column, row) * work.get(column);
+                column = column + 1;
+            }
+            work.set(row, total / self.factor.get(row, row));
+            row = row - 1;
+        }
+        return work;
+    }
+
+    Matrix solveMany(Matrix right) {
+        if (right == null) throw new NullPointerException("Cholesky.solveMany: the right hand side is null");
+        if (right.rows() != self.factor.rows())
+            throw new ArgumentException("Cholesky.solveMany: the dimensions differ");
+        Matrix result = new Matrix(right.rows(), right.columns(), 0);
+        int lane = 0;
+        while (lane < right.columns()) {
+            Vector target = new Vector(right.rows());
+            int row = 0;
+            while (row < right.rows()) {
+                target.set(row, right.get(row, lane));
+                row = row + 1;
+            }
+            Vector solved = self.solve(target);
+            row = 0;
+            while (row < solved.size()) {
+                result.set(row, lane, solved.get(row));
+                row = row + 1;
+            }
+            lane = lane + 1;
+        }
+        return result;
+    }
+
+    Matrix inverse() {
+        Matrix identity = Matrix.identity(self.factor.rows());
+        return self.solveMany(identity);
+    }
+}
+
+// Singular value decomposition A = U S V^T, computed with the one sided Jacobi
+// method. U holds min(m, n) orthonormal columns, V is square for a tall matrix
+// and rectangular otherwise, and the singular values are sorted in decreasing
+// order.
+class SVD() {
+
+    private Matrix leftVectors;
+
+    private Vector singular;
+
+    private Matrix rightVectors;
+
+    private int height;
+
+    private int width;
+
+    private int order;
+
+    static SVD of(Matrix source) {
+        if (source == null) throw new NullPointerException("SVD.of: the matrix is null");
+        if (source.rows() >= source.columns()) return SVD.thin(source);
+        SVD transposed = SVD.thin(source.transpose());
+        SVD result = new SVD();
+        result.height = source.rows();
+        result.width = source.columns();
+        result.order = transposed.order;
+        result.singular = transposed.singular;
+        result.leftVectors = transposed.rightVectors;
+        result.rightVectors = transposed.leftVectors;
+        return result;
+    }
+
+    private static SVD thin(Matrix source) {
+        int height = source.rows();
+        int width = source.columns();
+        Matrix work = source.copy();
+        Matrix rotation = Matrix.identity(width);
+        int sweep = 0;
+        bool active = true;
+        while (active && sweep < 60) {
+            active = false;
+            int first = 0;
+            while (first + 1 < width) {
+                int second = first + 1;
+                while (second < width) {
+                    double leftEnergy = 0.0;
+                    double rightEnergy = 0.0;
+                    double product = 0.0;
+                    int row = 0;
+                    while (row < height) {
+                        double left = work.get(row, first);
+                        double right = work.get(row, second);
+                        leftEnergy = leftEnergy + left * left;
+                        rightEnergy = rightEnergy + right * right;
+                        product = product + left * right;
+                        row = row + 1;
+                    }
+                    double bound = Math.sqrt(leftEnergy * rightEnergy);
+                    if (Math.abs(product) > 1e-15 * bound) {
+                        active = true;
+                        double ratio = (rightEnergy - leftEnergy) / (2.0 * product);
+                        double tangent = 0.0;
+                        if (ratio == 0.0) {
+                            tangent = 1.0;
+                        } else {
+                            double direction = ratio > 0.0 ? 1.0 : 0.0 - 1.0;
+                            tangent = direction / (Math.abs(ratio) + Math.sqrt(1.0 + ratio * ratio));
+                        }
+                        double cosine = 1.0 / Math.sqrt(1.0 + tangent * tangent);
+                        double sine = cosine * tangent;
+                        row = 0;
+                        while (row < height) {
+                            double left = work.get(row, first);
+                            double right = work.get(row, second);
+                            work.set(row, first, cosine * left - sine * right);
+                            work.set(row, second, sine * left + cosine * right);
+                            row = row + 1;
+                        }
+                        row = 0;
+                        while (row < width) {
+                            double left = rotation.get(row, first);
+                            double right = rotation.get(row, second);
+                            rotation.set(row, first, cosine * left - sine * right);
+                            rotation.set(row, second, sine * left + cosine * right);
+                            row = row + 1;
+                        }
+                    }
+                    second = second + 1;
+                }
+                first = first + 1;
+            }
+            sweep = sweep + 1;
+        }
+        Vector values = new Vector(width);
+        int column = 0;
+        while (column < width) {
+            double total = 0.0;
+            int row = 0;
+            while (row < height) {
+                double value = work.get(row, column);
+                total = total + value * value;
+                row = row + 1;
+            }
+            values.set(column, Math.sqrt(total));
+            column = column + 1;
+        }
+        SVD result = new SVD();
+        result.height = height;
+        result.width = width;
+        result.order = width;
+        result.singular = new Vector(width);
+        result.leftVectors = Matrix.zeros(height, width);
+        result.rightVectors = Matrix.zeros(width, width);
+        int outer = 0;
+        while (outer < width) {
+            int best = outer;
+            int inner = outer + 1;
+            while (inner < width) {
+                if (values.get(inner) > values.get(best)) best = inner;
+                inner = inner + 1;
+            }
+            if (best != outer) {
+                double held = values.get(outer);
+                values.set(outer, values.get(best));
+                values.set(best, held);
+                int row = 0;
+                while (row < height) {
+                    double moved = work.get(row, outer);
+                    work.set(row, outer, work.get(row, best));
+                    work.set(row, best, moved);
+                    row = row + 1;
+                }
+                row = 0;
+                while (row < width) {
+                    double moved = rotation.get(row, outer);
+                    rotation.set(row, outer, rotation.get(row, best));
+                    rotation.set(row, best, moved);
+                    row = row + 1;
+                }
+            }
+            outer = outer + 1;
+        }
+        column = 0;
+        while (column < width) {
+            double sigma = values.get(column);
+            result.singular.set(column, sigma);
+            if (sigma != 0.0) {
+                int row = 0;
+                while (row < height) {
+                    result.leftVectors.set(row, column, work.get(row, column) / sigma);
+                    row = row + 1;
+                }
+            }
+            int index = 0;
+            while (index < width) {
+                result.rightVectors.set(index, column, rotation.get(index, column));
+                index = index + 1;
+            }
+            column = column + 1;
+        }
+        SVD.completeLeft(height, width, result.leftVectors, result.singular);
+        return result;
+    }
+
+    // Columns of U that belong to a zero singular value are free; they are
+    // filled with an orthonormal complement so that U stays orthogonal.
+    private static void completeLeft(int height, int width, Matrix left, Vector values) {
+        int column = 0;
+        while (column < width) {
+            if (values.get(column) == 0.0) {
+                int candidate = 0;
+                bool done = false;
+                while (candidate < height && !done) {
+                    Vector trial = new Vector(height);
+                    trial.set(candidate, 1.0);
+                    int previous = 0;
+                    while (previous < column) {
+                        Vector stored = left.column(previous);
+                        double projection = trial.dot(stored);
+                        Vector shifted = stored.scale(projection);
+                        trial = trial - shifted;
+                        previous = previous + 1;
+                    }
+                    double length = trial.norm();
+                    if (length > 0.5) {
+                        int row = 0;
+                        while (row < height) {
+                            left.set(row, column, trial.get(row) / length);
+                            row = row + 1;
+                        }
+                        done = true;
+                    }
+                    candidate = candidate + 1;
+                }
+            }
+            column = column + 1;
+        }
+    }
+
+    int rows() {
+        return self.height;
+    }
+
+    int columns() {
+        return self.width;
+    }
+
+    int count() {
+        return self.order;
+    }
+
+    Vector singularValues() {
+        return self.singular.copy();
+    }
+
+    Matrix leftMatrix() {
+        return self.leftVectors.copy();
+    }
+
+    Matrix rightMatrix() {
+        return self.rightVectors.copy();
+    }
+
+    Matrix factorMatrix() {
+        Matrix result = Matrix.zeros(self.order, self.order);
+        int index = 0;
+        while (index < self.order) {
+            result.set(index, index, self.singular.get(index));
+            index = index + 1;
+        }
+        return result;
+    }
+
+    Matrix rebuild() {
+        Matrix diagonal = self.factorMatrix();
+        Matrix right = self.rightVectors.transpose();
+        Matrix partial = self.leftVectors * diagonal;
+        return partial * right;
+    }
+
+    double largest() {
+        if (self.order == 0) return 0.0;
+        return self.singular.get(0);
+    }
+
+    double smallest() {
+        if (self.order == 0) return 0.0;
+        return self.singular.get(self.order - 1);
+    }
+
+    double condition() {
+        if (self.order == 0) return Math.infinity;
+        double first = self.singular.get(0);
+        double last = self.singular.get(self.order - 1);
+        int scale = self.height > self.width ? self.height : self.width;
+        double limit = (double)scale * 2.220446049250313e-16 * first;
+        if (last <= limit) return Math.infinity;
+        return first / last;
+    }
+
+    int rank() {
+        if (self.order == 0) return 0;
+        int scale = self.height > self.width ? self.height : self.width;
+        double limit = (double)scale * 2.220446049250313e-16 * self.singular.get(0);
+        return self.countAbove(limit);
+    }
+
+    int rankWith(double tolerance) {
+        return self.countAbove(tolerance);
+    }
+
+    private int countAbove(double limit) {
+        int total = 0;
+        int index = 0;
+        while (index < self.order) {
+            if (self.singular.get(index) > limit) total = total + 1;
+            index = index + 1;
+        }
+        return total;
+    }
+
+    Matrix pseudoInverse() {
+        double limit = 0.0;
+        if (self.order > 0) {
+            int scale = self.height > self.width ? self.height : self.width;
+            limit = (double)scale * 2.220446049250313e-16 * self.singular.get(0);
+        }
+        return self.buildPseudoInverse(limit);
+    }
+
+    Matrix pseudoInverseWith(double tolerance) {
+        return self.buildPseudoInverse(tolerance);
+    }
+
+    private Matrix buildPseudoInverse(double limit) {
+        Matrix result = Matrix.zeros(self.width, self.height);
+        int index = 0;
+        while (index < self.order) {
+            double sigma = self.singular.get(index);
+            if (sigma > limit) {
+                double factor = 1.0 / sigma;
+                int row = 0;
+                while (row < self.width) {
+                    double left = self.rightVectors.get(row, index) * factor;
+                    int column = 0;
+                    while (column < self.height) {
+                        result.set(row, column, result.get(row, column) + left * self.leftVectors.get(column, index));
+                        column = column + 1;
+                    }
+                    row = row + 1;
+                }
+            }
+            index = index + 1;
+        }
+        return result;
+    }
+
+    // Minimum norm least squares solution built from the pseudo inverse.
+    Vector solve(Vector right) {
+        if (right == null) throw new NullPointerException("SVD.solve: the right hand side is null");
+        if (right.size() != self.height) throw new ArgumentException("SVD.solve: the dimensions differ");
+        double limit = 0.0;
+        if (self.order > 0) {
+            int scale = self.height > self.width ? self.height : self.width;
+            limit = (double)scale * 2.220446049250313e-16 * self.singular.get(0);
+        }
+        Vector result = new Vector(self.width);
+        int index = 0;
+        while (index < self.order) {
+            double sigma = self.singular.get(index);
+            if (sigma > limit) {
+                double projected = 0.0;
+                int row = 0;
+                while (row < self.height) {
+                    projected = projected + self.leftVectors.get(row, index) * right.get(row);
+                    row = row + 1;
+                }
+                double coefficient = projected / sigma;
+                row = 0;
+                while (row < self.width) {
+                    result.set(row, result.get(row) + self.rightVectors.get(row, index) * coefficient);
+                    row = row + 1;
+                }
+            }
+            index = index + 1;
+        }
+        return result;
+    }
+}
+
+// Eigen decomposition of a symmetric (or Hermitian real) matrix with the cyclic
+// Jacobi method, which is accurate for small and moderate sizes.
+class SymmetricEigen() {
+
+    private Vector values;
+
+    private Matrix vectors;
+
+    static SymmetricEigen of(Matrix source) {
+        if (source == null) throw new NullPointerException("SymmetricEigen.of: the matrix is null");
+        if (!source.isSquare())
+            throw new ArgumentException("SymmetricEigen.of: the matrix must be square");
+        int size = source.rows();
+        Matrix work = Matrix.zeros(size, size);
+        int row = 0;
+        while (row < size) {
+            int column = row;
+            while (column < size) {
+                double value = 0.5 * (source.get(row, column) + source.get(column, row));
+                work.set(row, column, value);
+                work.set(column, row, value);
+                column = column + 1;
+            }
+            row = row + 1;
+        }
+        Matrix vectors = Matrix.identity(size);
+        double scale = work.maxAbs();
+        if (scale == 0.0) scale = 1.0;
+        int sweep = 0;
+        bool active = true;
+        while (active && sweep < 100) {
+            active = false;
+            int first = 0;
+            while (first + 1 < size) {
+                int second = first + 1;
+                while (second < size) {
+                    double off = work.get(first, second);
+                    if (Math.abs(off) > 1e-17 * scale) {
+                        active = true;
+                        double diagonalFirst = work.get(first, first);
+                        double diagonalSecond = work.get(second, second);
+                        double ratio = (diagonalSecond - diagonalFirst) / (2.0 * off);
+                        double tangent = 0.0;
+                        if (ratio == 0.0) {
+                            tangent = 1.0;
+                        } else {
+                            double direction = ratio > 0.0 ? 1.0 : 0.0 - 1.0;
+                            tangent = direction / (Math.abs(ratio) + Math.sqrt(1.0 + ratio * ratio));
+                        }
+                        double cosine = 1.0 / Math.sqrt(1.0 + tangent * tangent);
+                        double sine = cosine * tangent;
+                        work.set(first, first, cosine * cosine * diagonalFirst - 2.0 * sine * cosine * off + sine * sine * diagonalSecond);
+                        work.set(second, second, sine * sine * diagonalFirst + 2.0 * sine * cosine * off + cosine * cosine * diagonalSecond);
+                        work.set(first, second, 0.0);
+                        work.set(second, first, 0.0);
+                        int index = 0;
+                        while (index < size) {
+                            if (index != first && index != second) {
+                                double left = work.get(index, first);
+                                double right = work.get(index, second);
+                                double updatedLeft = cosine * left - sine * right;
+                                double updatedRight = sine * left + cosine * right;
+                                work.set(index, first, updatedLeft);
+                                work.set(first, index, updatedLeft);
+                                work.set(index, second, updatedRight);
+                                work.set(second, index, updatedRight);
+                            }
+                            index = index + 1;
+                        }
+                        index = 0;
+                        while (index < size) {
+                            double left = vectors.get(index, first);
+                            double right = vectors.get(index, second);
+                            vectors.set(index, first, cosine * left - sine * right);
+                            vectors.set(index, second, sine * left + cosine * right);
+                            index = index + 1;
+                        }
+                    }
+                    second = second + 1;
+                }
+                first = first + 1;
+            }
+            sweep = sweep + 1;
+        }
+        SymmetricEigen result = new SymmetricEigen();
+        result.values = new Vector(size);
+        result.vectors = Matrix.zeros(size, size);
+        Array taken = Array.Array();
+        int position = 0;
+        while (position < size) {
+            taken.push_back(0);
+            position = position + 1;
+        }
+        position = 0;
+        while (position < size) {
+            int chosen = 0;
+            double best = 0.0 - Math.infinity;
+            int candidate = 0;
+            while (candidate < size) {
+                if ((int)taken[candidate] == 0) {
+                    double value = work.get(candidate, candidate);
+                    if (value > best) {
+                        best = value;
+                        chosen = candidate;
+                    }
+                }
+                candidate = candidate + 1;
+            }
+            taken[chosen] = 1;
+            result.values.set(position, work.get(chosen, chosen));
+            int row2 = 0;
+            while (row2 < size) {
+                result.vectors.set(row2, position, vectors.get(row2, chosen));
+                row2 = row2 + 1;
+            }
+            position = position + 1;
+        }
+        return result;
+    }
+
+    int size() {
+        return self.values.size();
+    }
+
+    Vector eigenvalues() {
+        return self.values.copy();
+    }
+
+    // Eigenvectors stored as the columns, ordered like the eigenvalues.
+    Matrix eigenvectors() {
+        return self.vectors.copy();
+    }
+
+    Matrix diagonalMatrix() {
+        Matrix result = Matrix.zeros(self.values.size(), self.values.size());
+        int index = 0;
+        while (index < self.values.size()) {
+            result.set(index, index, self.values.get(index));
+            index = index + 1;
+        }
+        return result;
+    }
+
+    // Z D Z^T, the reconstruction of the original symmetric matrix.
+    Matrix rebuild() {
+        Matrix diagonal = self.diagonalMatrix();
+        Matrix partial = self.vectors * diagonal;
+        Matrix right = self.vectors.transpose();
+        return partial * right;
+    }
+}
+
+// Real Schur form A = Z T Z^T with T quasi upper triangular, computed with a
+// Householder Hessenberg reduction followed by the Francis double shift QR
+// iteration.
+class Schur() {
+
+    private Matrix rotation;
+
+    private Matrix form;
+
+    private Vector realParts;
+
+    private Vector imaginaryParts;
+
+    static Schur of(Matrix source) {
+        if (source == null) throw new NullPointerException("Schur.of: the matrix is null");
+        if (!source.isSquare()) throw new ArgumentException("Schur.of: the matrix must be square");
+        int size = source.rows();
+        Matrix work = source.copy();
+        Matrix rotation = Matrix.identity(size);
+        Schur.hessenberg(work, rotation);
+        Schur.reduce(work, rotation);
+        Schur result = new Schur();
+        result.rotation = rotation;
+        result.form = work;
+        result.realParts = new Vector(size);
+        result.imaginaryParts = new Vector(size);
+        Schur.extract(work, result.realParts, result.imaginaryParts);
+        return result;
+    }
+
+    private static void hessenberg(Matrix work, Matrix rotation) {
+        int size = work.rows();
+        int step = 0;
+        while (step + 2 < size) {
+            double norm = 0.0;
+            int row = step + 1;
+            while (row < size) {
+                double value = work.get(row, step);
+                norm = norm + value * value;
+                row = row + 1;
+            }
+            norm = Math.sqrt(norm);
+            if (norm != 0.0) {
+                int span = size - step - 1;
+                double leading = work.get(step + 1, step);
+                double alpha = leading >= 0.0 ? 0.0 - norm : norm;
+                Vector reflector = new Vector(span);
+                reflector.set(0, leading - alpha);
+                row = step + 2;
+                while (row < size) {
+                    reflector.set(row - step - 1, work.get(row, step));
+                    row = row + 1;
+                }
+                double energy = 0.0;
+                int position = 0;
+                while (position < span) {
+                    double value = reflector.get(position);
+                    energy = energy + value * value;
+                    position = position + 1;
+                }
+                if (energy != 0.0) {
+                    double beta = 2.0 / energy;
+                    int column = step;
+                    while (column < size) {
+                        double total = 0.0;
+                        position = 0;
+                        while (position < span) {
+                            total = total + reflector.get(position) * work.get(step + 1 + position, column);
+                            position = position + 1;
+                        }
+                        double factor = beta * total;
+                        position = 0;
+                        while (position < span) {
+                            work.set(step + 1 + position, column, work.get(step + 1 + position, column) - factor * reflector.get(position));
+                            position = position + 1;
+                        }
+                        column = column + 1;
+                    }
+                    row = 0;
+                    while (row < size) {
+                        double total = 0.0;
+                        position = 0;
+                        while (position < span) {
+                            total = total + reflector.get(position) * work.get(row, step + 1 + position);
+                            position = position + 1;
+                        }
+                        double factor = beta * total;
+                        position = 0;
+                        while (position < span) {
+                            work.set(row, step + 1 + position, work.get(row, step + 1 + position) - factor * reflector.get(position));
+                            position = position + 1;
+                        }
+                        row = row + 1;
+                    }
+                    row = 0;
+                    while (row < size) {
+                        double total = 0.0;
+                        position = 0;
+                        while (position < span) {
+                            total = total + reflector.get(position) * rotation.get(row, step + 1 + position);
+                            position = position + 1;
+                        }
+                        double factor = beta * total;
+                        position = 0;
+                        while (position < span) {
+                            rotation.set(row, step + 1 + position, rotation.get(row, step + 1 + position) - factor * reflector.get(position));
+                            position = position + 1;
+                        }
+                        row = row + 1;
+                    }
+                    work.set(step + 1, step, alpha);
+                    row = step + 2;
+                    while (row < size) {
+                        work.set(row, step, 0.0);
+                        row = row + 1;
+                    }
+                }
+            }
+            step = step + 1;
+        }
+    }
+
+    private static void reduce(Matrix work, Matrix rotation) {
+        int size = work.rows();
+        double scale = work.maxAbs();
+        if (scale == 0.0) scale = 1.0;
+        int upper = size - 1;
+        int guard = 0;
+        while (upper > 0) {
+            int lower = upper;
+            while (lower > 0) {
+                double sub = Math.abs(work.get(lower, lower - 1));
+                double local = Math.abs(work.get(lower - 1, lower - 1)) + Math.abs(work.get(lower, lower));
+                if (sub <= 1e-14 * local || sub <= 1e-16 * scale) {
+                    work.set(lower, lower - 1, 0.0);
+                    break;
+                }
+                lower = lower - 1;
+            }
+            if (lower == upper) {
+                upper = upper - 1;
+                continue;
+            }
+            if (upper - lower == 1) {
+                // A trailing 2x2 block only counts as deflated when it carries a
+                // complex pair, or when its own subdiagonal already vanished.
+                double top = work.get(lower, lower);
+                double corner = work.get(lower, lower + 1);
+                double bottom = work.get(lower + 1, lower);
+                double base = work.get(lower + 1, lower + 1);
+                double pairTrace = top + base;
+                double discriminant = pairTrace * pairTrace - 4.0 * (top * base - corner * bottom);
+                if (discriminant < 0.0) {
+                    upper = lower - 1;
+                    continue;
+                }
+                double sub = Math.abs(bottom);
+                double local = Math.abs(top) + Math.abs(base);
+                if (sub <= 1e-14 * local || sub <= 1e-16 * scale) {
+                    work.set(lower + 1, lower, 0.0);
+                    upper = lower - 1;
+                    continue;
+                }
+                Schur.triangularize(work, rotation, lower, upper);
+                upper = lower - 1;
+                continue;
+            }
+            guard = guard + 1;
+            if (guard > 4000) throw new ArithmeticException("Schur.of: the QR iteration did not converge");
+            Schur.shift(work, rotation, lower, upper);
+        }
+    }
+
+    // Splits a 2x2 block that carries a pair of real eigenvalues into a
+    // triangular block by rotating the block onto its own eigenvector. The
+    // rotation is applied as a similarity transform, so the reconstruction
+    // A = Z T Z^T is preserved exactly.
+    private static void triangularize(Matrix work, Matrix rotation, int lower, int upper) {
+        double top = work.get(lower, lower);
+        double corner = work.get(lower, upper);
+        double bottom = work.get(upper, lower);
+        double base = work.get(upper, upper);
+        double pairTrace = top + base;
+        double discriminant = pairTrace * pairTrace - 4.0 * (top * base - corner * bottom);
+        double half = 0.5 * pairTrace;
+        double root = 0.5 * Math.sqrt(discriminant);
+        double first = half + root;
+        double second = half - root;
+        double value = Math.abs(first - top) <= Math.abs(second - top) ? first : second;
+        double vertical = corner;
+        double horizontal = value - top;
+        if (vertical == 0.0 && horizontal == 0.0) {
+            vertical = value - base;
+            horizontal = bottom;
+        }
+        double length = Math.sqrt(vertical * vertical + horizontal * horizontal);
+        if (length == 0.0) return;
+        double cosine = vertical / length;
+        double sine = horizontal / length;
+        int size = work.rows();
+        int row = 0;
+        while (row < size) {
+            double left = work.get(row, lower);
+            double right = work.get(row, upper);
+            work.set(row, lower, left * cosine + right * sine);
+            work.set(row, upper, 0.0 - left * sine + right * cosine);
+            row = row + 1;
+        }
+        int column = lower - 1;
+        if (column < 0) column = 0;
+        while (column < size) {
+            double firstEntry = work.get(lower, column);
+            double secondEntry = work.get(upper, column);
+            work.set(lower, column, firstEntry * cosine + secondEntry * sine);
+            work.set(upper, column, 0.0 - firstEntry * sine + secondEntry * cosine);
+            column = column + 1;
+        }
+        row = 0;
+        while (row < size) {
+            double left = rotation.get(row, lower);
+            double right = rotation.get(row, upper);
+            rotation.set(row, lower, left * cosine + right * sine);
+            rotation.set(row, upper, 0.0 - left * sine + right * cosine);
+            row = row + 1;
+        }
+        work.set(upper, lower, 0.0);
+    }
+
+    private static void shift(Matrix work, Matrix rotation, int lower, int upper) {
+        int size = work.rows();
+        double top = work.get(upper - 1, upper - 1);
+        double corner = work.get(upper - 1, upper);
+        double bottom = work.get(upper, upper - 1);
+        double base = work.get(upper, upper);
+        double trace = top + base;
+        double determinant = top * base - corner * bottom;
+        double diagonal = work.get(lower, lower);
+        double neighbour = work.get(lower + 1, lower + 1);
+        double next = work.get(lower, lower + 1);
+        double below = work.get(lower + 1, lower);
+        double x = diagonal * diagonal + next * below - trace * diagonal + determinant;
+        double y = below * (diagonal + neighbour - trace);
+        double z = 0.0;
+        if (lower + 2 <= upper) z = below * work.get(lower + 2, lower + 1);
+        int step = lower;
+        while (step <= upper - 1) {
+            bool closing = step == upper - 1;
+            double norm = 0.0;
+            if (closing) {
+                norm = Math.sqrt(x * x + y * y);
+            } else {
+                norm = Math.sqrt(x * x + y * y + z * z);
+            }
+            if (norm != 0.0) {
+                double alpha = x >= 0.0 ? 0.0 - norm : norm;
+                double v0 = x - alpha;
+                double v1 = y;
+                double v2 = closing ? 0.0 : z;
+                double energy = v0 * v0 + v1 * v1 + v2 * v2;
+                if (energy != 0.0) {
+                    double beta = 2.0 / energy;
+                    int start = step > lower ? step - 1 : lower;
+                    int column = start;
+                    while (column < size) {
+                        double leading = work.get(step, column);
+                        double middle = work.get(step + 1, column);
+                        double tail = closing ? 0.0 : work.get(step + 2, column);
+                        double total = v0 * leading + v1 * middle + v2 * tail;
+                        double factor = beta * total;
+                        work.set(step, column, leading - factor * v0);
+                        work.set(step + 1, column, middle - factor * v1);
+                        if (!closing) work.set(step + 2, column, tail - factor * v2);
+                        column = column + 1;
+                    }
+                    int last = step + 3;
+                    if (closing) last = step + 2;
+                    if (last > upper) last = upper;
+                    int row = 0;
+                    while (row <= last) {
+                        double leading = work.get(row, step);
+                        double middle = work.get(row, step + 1);
+                        double tail = closing ? 0.0 : work.get(row, step + 2);
+                        double total = v0 * leading + v1 * middle + v2 * tail;
+                        double factor = beta * total;
+                        work.set(row, step, leading - factor * v0);
+                        work.set(row, step + 1, middle - factor * v1);
+                        if (!closing) work.set(row, step + 2, tail - factor * v2);
+                        row = row + 1;
+                    }
+                    row = 0;
+                    while (row < rotation.rows()) {
+                        double leading = rotation.get(row, step);
+                        double middle = rotation.get(row, step + 1);
+                        double tail = closing ? 0.0 : rotation.get(row, step + 2);
+                        double total = v0 * leading + v1 * middle + v2 * tail;
+                        double factor = beta * total;
+                        rotation.set(row, step, leading - factor * v0);
+                        rotation.set(row, step + 1, middle - factor * v1);
+                        if (!closing) rotation.set(row, step + 2, tail - factor * v2);
+                        row = row + 1;
+                    }
+                    if (step > lower && !closing) work.set(step + 2, step - 1, 0.0);
+                }
+            }
+            if (step + 1 <= upper - 1) {
+                x = work.get(step + 1, step);
+                y = work.get(step + 2, step);
+                if (step + 3 <= upper) {
+                    z = work.get(step + 3, step);
+                } else {
+                    z = 0.0;
+                }
+            }
+            step = step + 1;
+        }
+    }
+
+    private static void extract(Matrix work, Vector realParts, Vector imaginaryParts) {
+        int size = work.rows();
+        double scale = work.maxAbs();
+        if (scale == 0.0) scale = 1.0;
+        int index = 0;
+        while (index < size) {
+            if (index + 1 < size) {
+                double sub = Math.abs(work.get(index + 1, index));
+                double local = Math.abs(work.get(index, index)) + Math.abs(work.get(index + 1, index + 1));
+                if (sub > 1e-13 * local && sub > 1e-16 * scale) {
+                    double top = work.get(index, index);
+                    double corner = work.get(index, index + 1);
+                    double bottom = work.get(index + 1, index);
+                    double base = work.get(index + 1, index + 1);
+                    double trace = top + base;
+                    double determinant = top * base - corner * bottom;
+                    double discriminant = trace * trace - 4.0 * determinant;
+                    double half = 0.5 * trace;
+                    if (discriminant < 0.0) {
+                        double imag = 0.5 * Math.sqrt(0.0 - discriminant);
+                        realParts.set(index, half);
+                        imaginaryParts.set(index, imag);
+                        realParts.set(index + 1, half);
+                        imaginaryParts.set(index + 1, 0.0 - imag);
+                    } else {
+                        // Real roots are ordered so that each one stays next to the
+                        // diagonal entry it belongs to, which keeps the reported
+                        // eigenvalues aligned with the columns of the factor.
+                        double root = 0.5 * Math.sqrt(discriminant);
+                        double first = half + root;
+                        double second = half - root;
+                        if (Math.abs(first - top) <= Math.abs(second - top)) {
+                            realParts.set(index, first);
+                            realParts.set(index + 1, second);
+                        } else {
+                            realParts.set(index, second);
+                            realParts.set(index + 1, first);
+                        }
+                        imaginaryParts.set(index, 0.0);
+                        imaginaryParts.set(index + 1, 0.0);
+                    }
+                    index = index + 2;
+                } else {
+                    work.set(index + 1, index, 0.0);
+                    realParts.set(index, work.get(index, index));
+                    imaginaryParts.set(index, 0.0);
+                    index = index + 1;
+                }
+            } else {
+                realParts.set(index, work.get(index, index));
+                imaginaryParts.set(index, 0.0);
+                index = index + 1;
+            }
+        }
+    }
+
+    int size() {
+        return self.form.rows();
+    }
+
+    // Z, the orthogonal factor: A = Z T Z^T.
+    Matrix orthogonalMatrix() {
+        return self.rotation.copy();
+    }
+
+    Matrix quasiTriangularMatrix() {
+        return self.form.copy();
+    }
+
+    Vector realEigenvalues() {
+        return self.realParts.copy();
+    }
+
+    Vector imaginaryEigenvalues() {
+        return self.imaginaryParts.copy();
+    }
+
+    // True when the spectrum is real, that is T is strictly upper triangular.
+    bool isTriangular() {
+        double total = 0.0;
+        int index = 0;
+        while (index < self.imaginaryParts.size()) {
+            total = total + Math.abs(self.imaginaryParts.get(index));
+            index = index + 1;
+        }
+        return total == 0.0;
+    }
+}
+
+// General eigen decomposition A = X L X^-1 for real matrices. Products with
+// complex conjugate eigenvalues are reported as complex conjugate vector pairs.
+// Matrices with repeated eigenvalues get independent directions through back
+// substitution on the triangular factor; a defective (Jordan) block cannot own a
+// full basis of eigenvectors, so its columns only span the available directions.
+class Eigen() {
+
+    private Vector realParts;
+
+    private Vector imaginaryParts;
+
+    private Matrix realComponents;
+
+    private Matrix imaginaryComponents;
+
+    static Eigen of(Matrix source) {
+        if (source == null) throw new NullPointerException("Eigen.of: the matrix is null");
+        if (!source.isSquare()) throw new ArgumentException("Eigen.of: the matrix must be square");
+        Schur schur = Schur.of(source);
+        Vector realParts = schur.realEigenvalues();
+        Vector imaginaryParts = schur.imaginaryEigenvalues();
+        Matrix form = schur.quasiTriangularMatrix();
+        Matrix rotation = schur.orthogonalMatrix();
+        int size = source.rows();
+        double scale = source.maxAbs();
+        if (scale == 0.0) scale = 1.0;
+        Matrix realComponents = Matrix.zeros(size, size);
+        Matrix imaginaryComponents = Matrix.zeros(size, size);
+        int index = 0;
+        while (index < size) {
+            double imaginary = imaginaryParts.get(index);
+            if (imaginary == 0.0) {
+                Vector vector = Eigen.triangularVector(form, rotation, index, realParts.get(index));
+                double length = vector.norm();
+                if (length == 0.0) length = 1.0;
+                int row = 0;
+                while (row < size) {
+                    realComponents.set(row, index, vector.get(row) / length);
+                    row = row + 1;
+                }
+            } else if (imaginary < 0.0 && index > 0) {
+                int previous = index - 1;
+                int row = 0;
+                while (row < size) {
+                    realComponents.set(row, index, realComponents.get(row, previous));
+                    imaginaryComponents.set(row, index, 0.0 - imaginaryComponents.get(row, previous));
+                    row = row + 1;
+                }
+            } else {
+                Complex value = Complex.of(realParts.get(index), imaginary);
+                Array vector = Eigen.inverseIterate(source, value, scale);
+                Array solved = Array.Array();
+                int row = 0;
+                while (row < size) {
+                    solved.push_back(vector[row]);
+                    row = row + 1;
+                }
+                double length = 0.0;
+                row = 0;
+                while (row < size) {
+                    Complex entry = solved[row];
+                    length = length + entry.squaredMagnitude();
+                    row = row + 1;
+                }
+                length = Math.sqrt(length);
+                if (length == 0.0) length = 1.0;
+                row = 0;
+                while (row < size) {
+                    Complex entry = solved[row];
+                    realComponents.set(row, index, entry.real() / length);
+                    imaginaryComponents.set(row, index, entry.imaginary() / length);
+                    row = row + 1;
+                }
+            }
+            index = index + 1;
+        }
+        Eigen result = new Eigen();
+        result.realParts = new Vector(size);
+        result.imaginaryParts = new Vector(size);
+        result.realComponents = Matrix.zeros(size, size);
+        result.imaginaryComponents = Matrix.zeros(size, size);
+        Array taken = Array.Array();
+        int seeded = 0;
+        while (seeded < size) {
+            taken.push_back(0);
+            seeded = seeded + 1;
+        }
+        int position = 0;
+        while (position < size) {
+            int chosen = 0;
+            double best = 0.0 - Math.infinity;
+            int candidate = 0;
+            while (candidate < size) {
+                if ((int)taken[candidate] == 0) {
+                    double real = realParts.get(candidate);
+                    double imaginary = imaginaryParts.get(candidate);
+                    double magnitude = Math.sqrt(real * real + imaginary * imaginary);
+                    if (magnitude > best) {
+                        best = magnitude;
+                        chosen = candidate;
+                    }
+                }
+                candidate = candidate + 1;
+            }
+            taken[chosen] = 1;
+            result.realParts.set(position, realParts.get(chosen));
+            result.imaginaryParts.set(position, imaginaryParts.get(chosen));
+            int row = 0;
+            while (row < size) {
+                result.realComponents.set(row, position, realComponents.get(row, chosen));
+                result.imaginaryComponents.set(row, position, imaginaryComponents.get(row, chosen));
+                row = row + 1;
+            }
+            position = position + 1;
+        }
+        return result;
+    }
+
+    // Eigenvector of a real eigenvalue, obtained by back substitution on the
+    // triangular factor and mapped back by the Schur orthogonal matrix. Repeated
+    // eigenvalues therefore still produce independent directions.
+    private static Vector triangularVector(Matrix form, Matrix rotation, int position, double value) {
+        int size = form.rows();
+        Vector work = new Vector(size);
+        work.set(position, 1.0);
+        int row = position - 1;
+        while (row >= 0) {
+            if (row > 0) {
+                double coupling = form.get(row, row - 1);
+                double reference = Math.abs(form.get(row, row)) + Math.abs(form.get(row - 1, row - 1)) + Math.abs(value) + 1.0;
+                if (Math.abs(coupling) > 1e-12 * reference) {
+                    // The two rows form a block with a complex conjugate pair on
+                    // the diagonal, so the two components have to be solved as a
+                    // 2x2 system instead of one at a time.
+                    double firstTotal = 0.0;
+                    double secondTotal = 0.0;
+                    int column = row + 1;
+                    while (column < size) {
+                        firstTotal = firstTotal + form.get(row - 1, column) * work.get(column);
+                        secondTotal = secondTotal + form.get(row, column) * work.get(column);
+                        column = column + 1;
+                    }
+                    double firstLeading = form.get(row - 1, row - 1) - value;
+                    double firstCorner = form.get(row - 1, row);
+                    double secondLeading = coupling;
+                    double secondCorner = form.get(row, row) - value;
+                    double determinant = firstLeading * secondCorner - firstCorner * secondLeading;
+                    if (Math.abs(determinant) <= 1e-12 * reference * reference) {
+                        work.set(row - 1, 0.0);
+                        work.set(row, 0.0);
+                    } else {
+                        work.set(row - 1, (0.0 - firstTotal * secondCorner + secondTotal * firstCorner) / determinant);
+                        work.set(row, (0.0 - secondTotal * firstLeading + firstTotal * secondLeading) / determinant);
+                    }
+                    row = row - 2;
+                } else {
+                    double total = 0.0;
+                    int column = row + 1;
+                    while (column < size) {
+                        total = total + form.get(row, column) * work.get(column);
+                        column = column + 1;
+                    }
+                    double denominator = form.get(row, row) - value;
+                    double local = Math.abs(form.get(row, row)) + Math.abs(value) + 1.0;
+                    if (Math.abs(denominator) <= 1e-12 * local) {
+                        work.set(row, 0.0);
+                    } else {
+                        work.set(row, 0.0 - total / denominator);
+                    }
+                    row = row - 1;
+                }
+            } else {
+                double total = 0.0;
+                int column = row + 1;
+                while (column < size) {
+                    total = total + form.get(row, column) * work.get(column);
+                    column = column + 1;
+                }
+                double denominator = form.get(row, row) - value;
+                double local = Math.abs(form.get(row, row)) + Math.abs(value) + 1.0;
+                if (Math.abs(denominator) <= 1e-12 * local) {
+                    work.set(row, 0.0);
+                } else {
+                    work.set(row, 0.0 - total / denominator);
+                }
+                row = row - 1;
+            }
+        }
+        return rotation * work;
+    }
+
+    private static Array inverseIterate(Matrix matrix, Complex value, double scale) {
+        int size = matrix.rows();
+        Complex shift = value.add(Complex.fromReal(1e-10 * scale));
+        Array current = Array.Array();
+        int index = 0;
+        while (index < size) {
+            current.push_back(Complex.one());
+            index = index + 1;
+        }
+        int round = 0;
+        while (round < 4) {
+            Array solution = Eigen.complexSolve(matrix, shift, current);
+            double biggest = 0.0;
+            index = 0;
+            while (index < size) {
+                Complex entry = solution[index];
+                double magnitude = entry.magnitude();
+                if (magnitude > biggest) biggest = magnitude;
+                index = index + 1;
+            }
+            if (biggest == 0.0) break;
+            double factor = 1.0 / biggest;
+            index = 0;
+            while (index < size) {
+                Complex entry = solution[index];
+                current[index] = entry.scale(factor);
+                index = index + 1;
+            }
+            round = round + 1;
+        }
+        return current;
+    }
+
+    private static Array complexSolve(Matrix matrix, Complex shift, Array right) {
+        int size = matrix.rows();
+        Array work = Array.Array();
+        int row = 0;
+        while (row < size) {
+            int column = 0;
+            while (column < size) {
+                double value = matrix.get(row, column);
+                double imaginary = 0.0;
+                if (row == column) {
+                    value = value - shift.real();
+                    imaginary = 0.0 - shift.imaginary();
+                }
+                work.push_back(Complex.of(value, imaginary));
+                column = column + 1;
+            }
+            row = row + 1;
+        }
+        Array rhs = Array.Array();
+        row = 0;
+        while (row < size) {
+            rhs.push_back(right[row]);
+            row = row + 1;
+        }
+        int step = 0;
+        while (step < size) {
+            int pivot = step;
+            Complex pivotValue = work[step * size + step];
+            double best = pivotValue.magnitude();
+            row = step + 1;
+            while (row < size) {
+                Complex candidate = work[row * size + step];
+                double magnitude = candidate.magnitude();
+                if (magnitude > best) {
+                    best = magnitude;
+                    pivot = row;
+                }
+                row = row + 1;
+            }
+            if (best == 0.0) throw new ArithmeticException("Eigen.of: the shifted matrix is singular");
+            if (pivot != step) {
+                int column = step;
+                while (column < size) {
+                    Complex held = work[step * size + column];
+                    work[step * size + column] = work[pivot * size + column];
+                    work[pivot * size + column] = held;
+                    column = column + 1;
+                }
+                Complex heldValue = rhs[step];
+                rhs[step] = rhs[pivot];
+                rhs[pivot] = heldValue;
+            }
+            Complex diagonal = work[step * size + step];
+            row = step + 1;
+            while (row < size) {
+                Complex current = work[row * size + step];
+                if (current.magnitude() != 0.0) {
+                    Complex factor = current.divide(diagonal);
+                    int column = step;
+                    while (column < size) {
+                        Complex above = work[step * size + column];
+                        Complex updated = work[row * size + column];
+                        work[row * size + column] = updated.subtract(factor.multiply(above));
+                        column = column + 1;
+                    }
+                    Complex target = rhs[row];
+                    rhs[row] = target.subtract(factor.multiply(rhs[step]));
+                }
+                row = row + 1;
+            }
+            step = step + 1;
+        }
+        Array solution = Array.Array();
+        int position = 0;
+        while (position < size) {
+            solution.push_back(Complex.zero());
+            position = position + 1;
+        }
+        int index = size - 1;
+        while (index >= 0) {
+            Complex total = rhs[index];
+            int after = index + 1;
+            while (after < size) {
+                Complex entry = solution[after];
+                Complex coefficient = work[index * size + after];
+                Complex product = coefficient.multiply(entry);
+                total = total.subtract(product);
+                after = after + 1;
+            }
+            solution[index] = total.divide(work[index * size + index]);
+            index = index - 1;
+        }
+        return solution;
+    }
+
+    int size() {
+        return self.realParts.size();
+    }
+
+    Vector realValues() {
+        return self.realParts.copy();
+    }
+
+    Vector imaginaryValues() {
+        return self.imaginaryParts.copy();
+    }
+
+    Complex eigenvalue(int index) {
+        if (index < 0 || index >= self.realParts.size()) throw new RangeException("Eigen.eigenvalue: the index is out of range");
+        return Complex.of(self.realParts.get(index), self.imaginaryParts.get(index));
+    }
+
+    // Real parts of the eigenvectors, one per column.
+    Matrix realEigenvectors() {
+        return self.realComponents.copy();
+    }
+
+    // Imaginary parts of the eigenvectors, one per column.
+    Matrix imaginaryEigenvectors() {
+        return self.imaginaryComponents.copy();
+    }
+
+    Complex eigenvectorEntry(int row, int column) {
+        if (row < 0 || row >= self.realComponents.rows()) throw new RangeException("Eigen.eigenvectorEntry: the row is out of range");
+        if (column < 0 || column >= self.realComponents.columns()) throw new RangeException("Eigen.eigenvectorEntry: the column is out of range");
+        return Complex.of(self.realComponents.get(row, column), self.imaginaryComponents.get(row, column));
+    }
+
+    double eigenvalueMagnitude(int index) {
+        if (index < 0 || index >= self.realParts.size()) throw new RangeException("Eigen.eigenvalueMagnitude: the index is out of range");
+        double real = self.realParts.get(index);
+        double imaginary = self.imaginaryParts.get(index);
+        return Math.sqrt(real * real + imaginary * imaginary);
+    }
+}

@@ -1,0 +1,1347 @@
+// MIT License
+//
+// Copyright (c) 2027 Cabbagelang Studio
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+package cbg_linalg;
+
+import "Math";
+import "IO";
+import "Random";
+import "Math/LinearAlgebra/Vector";
+
+// A dense matrix of doubles with either a row-major or a column-major layout.
+//
+// `layout` is 0 for row-major and 1 for column-major: the layout only changes
+// how the elements sit in memory, never the mathematical meaning of `get(row,
+// column)`. Matrices are value types, so `Matrix b = a;` copies every element.
+class Matrix() {
+
+    // Relative tolerance used by the comparison helpers.
+    static double EPSILON = 2.220446049250313e-16;
+
+    // Block size of the cache blocked matrix multiplication.
+    static int BLOCK = 64;
+
+    private int rowCount;
+
+    private int columnCount;
+
+    private int layout;
+
+    private Array cells;
+
+    void __init__(int rows = 0, int columns = 0, int layout = 0) {
+        if (rows < 0 || columns < 0)
+            throw new RangeException("Matrix: a dimension cannot be negative");
+        if (layout != 0 && layout != 1)
+            throw new ArgumentException("Matrix: the layout has to be 0 or 1");
+        self.rowCount = rows;
+        self.columnCount = columns;
+        self.layout = layout;
+        self.cells = Array.Array();
+        long total = (long)rows * (long)columns;
+        if (total > 0) self.cells.reserve((int)total);
+        int index = 0;
+        int size = rows * columns;
+        while (index < size) {
+            self.cells.push_back(0.0);
+            index = index + 1;
+        }
+    }
+
+    // ---------------------------------------------------------------- factories
+
+    static Matrix zeros(int rows, int columns) {
+        return new Matrix(rows, columns, 0);
+    }
+
+    static Matrix zerosColumnMajor(int rows, int columns) {
+        return new Matrix(rows, columns, 1);
+    }
+
+    static Matrix ones(int rows, int columns) {
+        Matrix result = new Matrix(rows, columns, 0);
+        int index = 0;
+        int size = rows * columns;
+        while (index < size) {
+            result.cells[index] = 1.0;
+            index = index + 1;
+        }
+        return result;
+    }
+
+    static Matrix filled(int rows, int columns, double value) {
+        Matrix result = new Matrix(rows, columns, 0);
+        int index = 0;
+        int size = rows * columns;
+        while (index < size) {
+            result.cells[index] = value;
+            index = index + 1;
+        }
+        return result;
+    }
+
+    static Matrix identity(int size) {
+        if (size < 0) throw new RangeException("Matrix.identity: the size cannot be negative");
+        Matrix result = new Matrix(size, size, 0);
+        int index = 0;
+        while (index < size) {
+            result.cells[index * size + index] = 1.0;
+            index = index + 1;
+        }
+        return result;
+    }
+
+    // A square matrix whose diagonal holds the given vector.
+    static Matrix ofDiagonal(Vector values) {
+        if (values == null) throw new NullPointerException("Matrix.ofDiagonal: the vector is null");
+        int size = values.size();
+        Matrix result = new Matrix(size, size, 0);
+        int index = 0;
+        while (index < size) {
+            result.cells[index * size + index] = values.get(index);
+            index = index + 1;
+        }
+        return result;
+    }
+
+    // Builds a matrix from an Array of rows; every row has to be an Array of
+    // numbers.
+    static Matrix fromRows(Array rows) {
+        if (rows == null) throw new NullPointerException("Matrix.fromRows: the array is null");
+        int height = rows.size();
+        if (height == 0) return new Matrix(0, 0, 0);
+        Array first = (Array)rows[0];
+        int width = first.size();
+        Matrix result = new Matrix(height, width, 0);
+        int row = 0;
+        while (row < height) {
+            Array current = (Array)rows[row];
+            if (current.size() != width)
+                throw new ArgumentException("Matrix.fromRows: the rows have different lengths");
+            int column = 0;
+            while (column < width) {
+                result.cells[row * width + column] = Generic.toDouble(current[column]);
+                column = column + 1;
+            }
+            row = row + 1;
+        }
+        return result;
+    }
+
+    // Builds a matrix from an Array of Vector rows.
+    static Matrix fromVectorRows(Array rows) {
+        if (rows == null) throw new NullPointerException("Matrix.fromVectorRows: the array is null");
+        int height = rows.size();
+        if (height == 0) return new Matrix(0, 0, 0);
+        Vector first = (Vector)rows[0];
+        int width = first.size();
+        Matrix result = new Matrix(height, width, 0);
+        int row = 0;
+        while (row < height) {
+            Vector current = (Vector)rows[row];
+            if (current.size() != width)
+                throw new ArgumentException("Matrix.fromVectorRows: the rows have different lengths");
+            int column = 0;
+            while (column < width) {
+                result.cells[row * width + column] = current.get(column);
+                column = column + 1;
+            }
+            row = row + 1;
+        }
+        return result;
+    }
+
+    static Matrix fromArray(Array values, int rows, int columns) {
+        if (values == null) throw new NullPointerException("Matrix.fromArray: the array is null");
+        if (rows < 0 || columns < 0)
+            throw new RangeException("Matrix.fromArray: a dimension cannot be negative");
+        if (values.size() != rows * columns)
+            throw new ArgumentException("Matrix.fromArray: the array size does not match the dimensions");
+        Matrix result = new Matrix(rows, columns, 0);
+        int index = 0;
+        while (index < values.size()) {
+            result.cells[index] = Generic.toDouble(values[index]);
+            index = index + 1;
+        }
+        return result;
+    }
+
+    // A column matrix holding the given vector.
+    static Matrix fromVector(Vector values) {
+        if (values == null) throw new NullPointerException("Matrix.fromVector: the vector is null");
+        Matrix result = new Matrix(values.size(), 1, 0);
+        int index = 0;
+        while (index < values.size()) {
+            result.cells[index] = values.get(index);
+            index = index + 1;
+        }
+        return result;
+    }
+
+    // A row matrix holding the given vector.
+    static Matrix rowVector(Vector values) {
+        if (values == null) throw new NullPointerException("Matrix.rowVector: the vector is null");
+        Matrix result = new Matrix(1, values.size(), 0);
+        int index = 0;
+        while (index < values.size()) {
+            result.cells[index] = values.get(index);
+            index = index + 1;
+        }
+        return result;
+    }
+
+    static Matrix random(int rows, int columns) {
+        Matrix result = new Matrix(rows, columns, 0);
+        int index = 0;
+        int size = rows * columns;
+        while (index < size) {
+            result.cells[index] = Random.uniform(0.0, 1.0);
+            index = index + 1;
+        }
+        return result;
+    }
+
+    // The Hilbert matrix H[i][j] = 1 / (i + j + 1), a classical ill conditioned
+    // example used to exercise the numeric routines.
+    static Matrix hilbert(int size) {
+        Matrix result = new Matrix(size, size, 0);
+        int row = 0;
+        while (row < size) {
+            int column = 0;
+            while (column < size) {
+                result.cells[row * size + column] = 1.0 / (double)(row + column + 1);
+                column = column + 1;
+            }
+            row = row + 1;
+        }
+        return result;
+    }
+
+    // --------------------------------------------------------------- shape access
+
+    int rows() {
+        return self.rowCount;
+    }
+
+    int columns() {
+        return self.columnCount;
+    }
+
+    int count() {
+        return self.rowCount * self.columnCount;
+    }
+
+    // The container protocol needs size(); for a matrix it is the element count.
+    int size() {
+        return self.rowCount * self.columnCount;
+    }
+
+    bool isEmpty() {
+        return self.rowCount * self.columnCount == 0;
+    }
+
+    bool isSquare() {
+        return self.rowCount == self.columnCount;
+    }
+
+    bool isRowVector() {
+        return self.rowCount == 1;
+    }
+
+    bool isColumnVector() {
+        return self.columnCount == 1;
+    }
+
+    bool isVector() {
+        return self.rowCount == 1 || self.columnCount == 1;
+    }
+
+    bool isRowMajor() {
+        return self.layout == 0;
+    }
+
+    bool isColumnMajor() {
+        return self.layout == 1;
+    }
+
+    // ------------------------------------------------------------ index handling
+
+    private int slot(int row, int column) {
+        if (self.layout == 0) return row * self.columnCount + column;
+        return column * self.rowCount + row;
+    }
+
+    private void requireCell(int row, int column, String name) {
+        if (row < 0 || row >= self.rowCount || column < 0 || column >= self.columnCount)
+            throw new RangeException(name + ": the index is out of range");
+    }
+
+    double get(int row, int column) {
+        self.requireCell(row, column, "Matrix.get");
+        return Generic.toDouble(self.cells[self.slot(row, column)]);
+    }
+
+    void set(int row, int column, double value) {
+        self.requireCell(row, column, "Matrix.set");
+        self.cells[self.slot(row, column)] = value;
+    }
+
+    // Linear access in row-major order, whatever the storage layout is.
+    double at(int index) {
+        if (index < 0 || index >= self.rowCount * self.columnCount)
+            throw new RangeException("Matrix.at: the index is out of range");
+        if (self.layout == 0) return Generic.toDouble(self.cells[index]);
+        int row = index / self.columnCount;
+        int column = index - row * self.columnCount;
+        return Generic.toDouble(self.cells[self.slot(row, column)]);
+    }
+
+    void fill(double value) {
+        int index = 0;
+        int size = self.rowCount * self.columnCount;
+        while (index < size) {
+            self.cells[index] = value;
+            index = index + 1;
+        }
+    }
+
+    void swapRows(int first, int second) {
+        if (first < 0 || first >= self.rowCount || second < 0 || second >= self.rowCount)
+            throw new RangeException("Matrix.swapRows: a row index is out of range");
+        int column = 0;
+        while (column < self.columnCount) {
+            double held = self.get(first, column);
+            self.set(first, column, self.get(second, column));
+            self.set(second, column, held);
+            column = column + 1;
+        }
+    }
+
+    void swapColumns(int first, int second) {
+        if (first < 0 || first >= self.columnCount || second < 0 || second >= self.columnCount)
+            throw new RangeException("Matrix.swapColumns: a column index is out of range");
+        int row = 0;
+        while (row < self.rowCount) {
+            double held = self.get(row, first);
+            self.set(row, first, self.get(row, second));
+            self.set(row, second, held);
+            row = row + 1;
+        }
+    }
+
+    // ------------------------------------------------------------------ parts
+
+    Vector row(int index) {
+        if (index < 0 || index >= self.rowCount)
+            throw new RangeException("Matrix.row: the row index is out of range");
+        Vector result = new Vector(self.columnCount);
+        int column = 0;
+        while (column < self.columnCount) {
+            result.set(column, self.get(index, column));
+            column = column + 1;
+        }
+        return result;
+    }
+
+    Vector column(int index) {
+        if (index < 0 || index >= self.columnCount)
+            throw new RangeException("Matrix.column: the column index is out of range");
+        Vector result = new Vector(self.rowCount);
+        int row = 0;
+        while (row < self.rowCount) {
+            result.set(row, self.get(row, index));
+            row = row + 1;
+        }
+        return result;
+    }
+
+    Vector diagonal() {
+        int size = self.rowCount;
+        if (self.columnCount < size) size = self.columnCount;
+        Vector result = new Vector(size);
+        int index = 0;
+        while (index < size) {
+            result.set(index, self.get(index, index));
+            index = index + 1;
+        }
+        return result;
+    }
+
+    void setRow(int index, Vector values) {
+        if (values == null) throw new NullPointerException("Matrix.setRow: the vector is null");
+        if (index < 0 || index >= self.rowCount)
+            throw new RangeException("Matrix.setRow: the row index is out of range");
+        if (values.size() != self.columnCount)
+            throw new ArgumentException("Matrix.setRow: the vector length does not match the row");
+        int column = 0;
+        while (column < self.columnCount) {
+            self.set(index, column, values.get(column));
+            column = column + 1;
+        }
+    }
+
+    void setColumn(int index, Vector values) {
+        if (values == null) throw new NullPointerException("Matrix.setColumn: the vector is null");
+        if (index < 0 || index >= self.columnCount)
+            throw new RangeException("Matrix.setColumn: the column index is out of range");
+        if (values.size() != self.rowCount)
+            throw new ArgumentException("Matrix.setColumn: the vector length does not match the column");
+        int row = 0;
+        while (row < self.rowCount) {
+            self.set(row, index, values.get(row));
+            row = row + 1;
+        }
+    }
+
+    void setDiagonal(Vector values) {
+        if (values == null) throw new NullPointerException("Matrix.setDiagonal: the vector is null");
+        int size = self.rowCount;
+        if (self.columnCount < size) size = self.columnCount;
+        if (values.size() != size)
+            throw new ArgumentException("Matrix.setDiagonal: the vector length does not match the diagonal");
+        int index = 0;
+        while (index < size) {
+            self.set(index, index, values.get(index));
+            index = index + 1;
+        }
+    }
+
+    // The block [rowStart, rowStart + height) x [columnStart, columnStart + width).
+    Matrix submatrix(int rowStart, int height, int columnStart, int width) {
+        if (height < 0 || width < 0)
+            throw new RangeException("Matrix.submatrix: a dimension cannot be negative");
+        if (rowStart < 0 || columnStart < 0 || rowStart + height > self.rowCount || columnStart + width > self.columnCount)
+            throw new RangeException("Matrix.submatrix: the block leaves the matrix");
+        Matrix result = new Matrix(height, width, 0);
+        int row = 0;
+        while (row < height) {
+            int column = 0;
+            while (column < width) {
+                result.cells[row * width + column] = self.get(rowStart + row, columnStart + column);
+                column = column + 1;
+            }
+            row = row + 1;
+        }
+        return result;
+    }
+
+    Matrix transpose() {
+        Matrix result = new Matrix(self.columnCount, self.rowCount, 0);
+        int row = 0;
+        while (row < self.rowCount) {
+            int column = 0;
+            while (column < self.columnCount) {
+                result.cells[column * self.rowCount + row] = self.get(row, column);
+                column = column + 1;
+            }
+            row = row + 1;
+        }
+        return result;
+    }
+
+    // Concatenates another matrix on the right.
+    Matrix hstack(Matrix other) {
+        if (other == null) throw new NullPointerException("Matrix.hstack: the other matrix is null");
+        if (other.rowCount != self.rowCount)
+            throw new ArgumentException("Matrix.hstack: the row counts differ");
+        Matrix result = new Matrix(self.rowCount, self.columnCount + other.columnCount, 0);
+        int row = 0;
+        while (row < self.rowCount) {
+            int column = 0;
+            while (column < self.columnCount) {
+                result.cells[row * result.columnCount + column] = self.get(row, column);
+                column = column + 1;
+            }
+            column = 0;
+            while (column < other.columnCount) {
+                result.cells[row * result.columnCount + self.columnCount + column] = other.get(row, column);
+                column = column + 1;
+            }
+            row = row + 1;
+        }
+        return result;
+    }
+
+    // Concatenates another matrix below.
+    Matrix vstack(Matrix other) {
+        if (other == null) throw new NullPointerException("Matrix.vstack: the other matrix is null");
+        if (other.columnCount != self.columnCount)
+            throw new ArgumentException("Matrix.vstack: the column counts differ");
+        Matrix result = new Matrix(self.rowCount + other.rowCount, self.columnCount, 0);
+        int row = 0;
+        while (row < self.rowCount) {
+            int column = 0;
+            while (column < self.columnCount) {
+                result.cells[row * result.columnCount + column] = self.get(row, column);
+                column = column + 1;
+            }
+            row = row + 1;
+        }
+        row = 0;
+        while (row < other.rowCount) {
+            int column = 0;
+            while (column < other.columnCount) {
+                result.cells[(self.rowCount + row) * result.columnCount + column] = other.get(row, column);
+                column = column + 1;
+            }
+            row = row + 1;
+        }
+        return result;
+    }
+
+    Matrix kron(Matrix other) {
+        if (other == null) throw new NullPointerException("Matrix.kron: the other matrix is null");
+        Matrix result = new Matrix(self.rowCount * other.rowCount, self.columnCount * other.columnCount, 0);
+        int row = 0;
+        while (row < self.rowCount) {
+            int column = 0;
+            while (column < self.columnCount) {
+                double factor = self.get(row, column);
+                int innerRow = 0;
+                while (innerRow < other.rowCount) {
+                    int innerColumn = 0;
+                    while (innerColumn < other.columnCount) {
+                        int target = (row * other.rowCount + innerRow) * result.columnCount + column * other.columnCount + innerColumn;
+                        result.cells[target] = factor * other.get(innerRow, innerColumn);
+                        innerColumn = innerColumn + 1;
+                    }
+                    innerRow = innerRow + 1;
+                }
+                column = column + 1;
+            }
+            row = row + 1;
+        }
+        return result;
+    }
+
+    // Reinterprets the elements, in row-major order, with a new shape.
+    Matrix reshape(int rows, int columns) {
+        if (rows < 0 || columns < 0)
+            throw new RangeException("Matrix.reshape: a dimension cannot be negative");
+        if (rows * columns != self.rowCount * self.columnCount)
+            throw new ArgumentException("Matrix.reshape: the element count would change");
+        Matrix result = new Matrix(rows, columns, 0);
+        int row = 0;
+        while (row < self.rowCount) {
+            int column = 0;
+            while (column < self.columnCount) {
+                int linear = row * self.columnCount + column;
+                int targetRow = linear / columns;
+                int targetColumn = linear - targetRow * columns;
+                result.cells[targetRow * columns + targetColumn] = self.get(row, column);
+                column = column + 1;
+            }
+            row = row + 1;
+        }
+        return result;
+    }
+
+    Vector flatten() {
+        Vector result = new Vector(self.rowCount * self.columnCount);
+        int index = 0;
+        while (index < self.rowCount * self.columnCount) {
+            result.set(index, self.at(index));
+            index = index + 1;
+        }
+        return result;
+    }
+
+    // Reads a row or a column vector as a Vector.
+    Vector toVector() {
+        if (!self.isVector())
+            throw new ArgumentException("Matrix.toVector: the matrix is not a vector");
+        Vector result = new Vector(self.rowCount * self.columnCount);
+        int index = 0;
+        while (index < self.rowCount * self.columnCount) {
+            result.set(index, self.at(index));
+            index = index + 1;
+        }
+        return result;
+    }
+
+    Matrix copy() {
+        Matrix result = new Matrix(self.rowCount, self.columnCount, self.layout);
+        int index = 0;
+        int size = self.rowCount * self.columnCount;
+        while (index < size) {
+            result.cells[index] = self.cells[index];
+            index = index + 1;
+        }
+        return result;
+    }
+
+    // Container protocol, so `foreach (double value : matrix)` walks the
+    // elements in row-major order.
+    Generic __iterator_at(int index) {
+        int total = self.rowCount * self.columnCount;
+        if (index < 0 || index >= total)
+            throw new RangeException("Matrix iterator: the index is out of range");
+        if (self.columnCount == 0) return self.cells[0];
+        int row = index / self.columnCount;
+        int column = index - row * self.columnCount;
+        return self.cells[self.slot(row, column)];
+    }
+
+    // --------------------------------------------------------------- arithmetic
+
+    static void requireSameShape(Matrix left, Matrix right, String name) {
+        if (left == null || right == null)
+            throw new NullPointerException(name + ": an operand is null");
+        if (left.rowCount != right.rowCount || left.columnCount != right.columnCount)
+            throw new ArgumentException(name + ": the shapes differ");
+    }
+
+    Matrix add(Matrix other) {
+        Matrix.requireSameShape(self, other, "Matrix.add");
+        Matrix result = new Matrix(self.rowCount, self.columnCount, 0);
+        int index = 0;
+        int size = self.rowCount * self.columnCount;
+        while (index < size) {
+            result.cells[index] = Generic.toDouble(self.cells[index]) + Generic.toDouble(other.cells[index]);
+            index = index + 1;
+        }
+        return result;
+    }
+
+    Matrix subtract(Matrix other) {
+        Matrix.requireSameShape(self, other, "Matrix.subtract");
+        Matrix result = new Matrix(self.rowCount, self.columnCount, 0);
+        int index = 0;
+        int size = self.rowCount * self.columnCount;
+        while (index < size) {
+            result.cells[index] = Generic.toDouble(self.cells[index]) - Generic.toDouble(other.cells[index]);
+            index = index + 1;
+        }
+        return result;
+    }
+
+    Matrix hadamard(Matrix other) {
+        Matrix.requireSameShape(self, other, "Matrix.hadamard");
+        Matrix result = new Matrix(self.rowCount, self.columnCount, 0);
+        int index = 0;
+        int size = self.rowCount * self.columnCount;
+        while (index < size) {
+            result.cells[index] = Generic.toDouble(self.cells[index]) * Generic.toDouble(other.cells[index]);
+            index = index + 1;
+        }
+        return result;
+    }
+
+    Matrix scale(double factor) {
+        Matrix result = new Matrix(self.rowCount, self.columnCount, 0);
+        int index = 0;
+        int size = self.rowCount * self.columnCount;
+        while (index < size) {
+            result.cells[index] = Generic.toDouble(self.cells[index]) * factor;
+            index = index + 1;
+        }
+        return result;
+    }
+
+    Matrix negate() {
+        return self.scale(-1.0);
+    }
+
+    Matrix divide(double divisor) {
+        if (divisor == 0.0) throw new ArithmeticException("Matrix.divide: division by zero");
+        return self.scale(1.0 / divisor);
+    }
+
+    // Matrix product. The inner loop walks the rows of the right factor and of
+    // the result, which keeps the accesses sequential, and it skips the zeros of
+    // the left factor so sparse patterns stay cheap.
+    Matrix multiply(Matrix other) {
+        if (other == null) throw new NullPointerException("Matrix.multiply: the other matrix is null");
+        if (self.columnCount != other.rowCount)
+            throw new ArgumentException("Matrix.multiply: the inner dimensions differ");
+        Matrix result = new Matrix(self.rowCount, other.columnCount, 0);
+        int rows = self.rowCount;
+        int inner = self.columnCount;
+        int columns = other.columnCount;
+        if (rows == 0 || columns == 0 || inner == 0) return result;
+        int leftLayout = self.layout;
+        int rightLayout = other.layout;
+        int row = 0;
+        while (row < rows) {
+            int targetBase = row * columns;
+            int factorIndex = 0;
+            if (leftLayout == 0) factorIndex = row * inner;
+            int step = 0;
+            while (step < inner) {
+                double factor = 0.0;
+                if (leftLayout == 0) factor = Generic.toDouble(self.cells[factorIndex + step]);
+                else factor = Generic.toDouble(self.cells[step * rows + row]);
+                if (factor != 0.0) {
+                    int column = 0;
+                    if (rightLayout == 0) {
+                        int sourceBase = step * columns;
+                        while (column < columns) {
+                            int target = targetBase + column;
+                            result.cells[target] = Generic.toDouble(result.cells[target]) + factor * Generic.toDouble(other.cells[sourceBase + column]);
+                            column = column + 1;
+                        }
+                    } else {
+                        while (column < columns) {
+                            int target = targetBase + column;
+                            result.cells[target] = Generic.toDouble(result.cells[target]) + factor * Generic.toDouble(other.cells[column * inner + step]);
+                            column = column + 1;
+                        }
+                    }
+                }
+                step = step + 1;
+            }
+            row = row + 1;
+        }
+        return result;
+    }
+
+    Vector multiplyVector(Vector other) {
+        if (other == null) throw new NullPointerException("Matrix.multiplyVector: the vector is null");
+        if (self.columnCount != other.size())
+            throw new ArgumentException("Matrix.multiplyVector: the dimensions differ");
+        Vector result = new Vector(self.rowCount);
+        int row = 0;
+        while (row < self.rowCount) {
+            double total = 0.0;
+            int column = 0;
+            while (column < self.columnCount) {
+                total = total + self.get(row, column) * other.get(column);
+                column = column + 1;
+            }
+            result.set(row, total);
+            row = row + 1;
+        }
+        return result;
+    }
+
+    // Integer matrix power, by repeated squaring. A negative exponent inverts
+    // the matrix first.
+    Matrix power(int exponent) {
+        if (!self.isSquare()) throw new ArgumentException("Matrix.power: the matrix must be square");
+        Matrix base = self;
+        int remaining = exponent;
+        if (remaining < 0) {
+            base = self.inverse();
+            remaining = 0 - remaining;
+        }
+        Matrix result = Matrix.identity(self.rowCount);
+        while (remaining > 0) {
+            if (remaining % 2 == 1) result = result.multiply(base);
+            remaining = remaining / 2;
+            if (remaining > 0) base = base.multiply(base);
+        }
+        return result;
+    }
+
+    Matrix operator+(Matrix other) {
+        return self.add(other);
+    }
+
+    Matrix operator-() {
+        return self.negate();
+    }
+
+    Matrix operator-(Matrix other, int flag) {
+        if (flag == 0) return self.subtract(other);
+        return other.subtract(self);
+    }
+
+    Matrix operator*(Matrix other) {
+        return self.multiply(other);
+    }
+
+    Vector operator*(Vector other) {
+        return self.multiplyVector(other);
+    }
+
+    Matrix operator*(double factor) {
+        return self.scale(factor);
+    }
+
+    Matrix operator/(double divisor, int flag) {
+        return self.divide(divisor);
+    }
+
+    Matrix operator+=(Matrix other) {
+        Matrix.requireSameShape(self, other, "Matrix +=");
+        int index = 0;
+        int size = self.rowCount * self.columnCount;
+        while (index < size) {
+            self.cells[index] = Generic.toDouble(self.cells[index]) + Generic.toDouble(other.cells[index]);
+            index = index + 1;
+        }
+        return self;
+    }
+
+    Matrix operator-=(Matrix other) {
+        Matrix.requireSameShape(self, other, "Matrix -=");
+        int index = 0;
+        int size = self.rowCount * self.columnCount;
+        while (index < size) {
+            self.cells[index] = Generic.toDouble(self.cells[index]) - Generic.toDouble(other.cells[index]);
+            index = index + 1;
+        }
+        return self;
+    }
+
+    Matrix operator*=(double factor) {
+        int index = 0;
+        int size = self.rowCount * self.columnCount;
+        while (index < size) {
+            self.cells[index] = Generic.toDouble(self.cells[index]) * factor;
+            index = index + 1;
+        }
+        return self;
+    }
+
+    Matrix operator/=(double divisor) {
+        if (divisor == 0.0) throw new ArithmeticException("Matrix /=: division by zero");
+        int index = 0;
+        int size = self.rowCount * self.columnCount;
+        while (index < size) {
+            self.cells[index] = Generic.toDouble(self.cells[index]) / divisor;
+            index = index + 1;
+        }
+        return self;
+    }
+
+    Matrix operator=(Matrix other) {
+        if (other == null) return null;
+        return other.copy();
+    }
+
+    bool operator==(Matrix other) {
+        if (other == null) return false;
+        if (other.rowCount != self.rowCount || other.columnCount != self.columnCount) return false;
+        int row = 0;
+        while (row < self.rowCount) {
+            int column = 0;
+            while (column < self.columnCount) {
+                if (self.get(row, column) != other.get(row, column)) return false;
+                column = column + 1;
+            }
+            row = row + 1;
+        }
+        return true;
+    }
+
+    bool operator!=(Matrix other) {
+        return !(self == other);
+    }
+
+    Vector operator[](int index) {
+        return self.row(index);
+    }
+
+    // -------------------------------------------------------------- measurements
+
+    double trace() {
+        if (!self.isSquare()) throw new ArgumentException("Matrix.trace: the matrix must be square");
+        double total = 0.0;
+        int index = 0;
+        while (index < self.rowCount) {
+            total = total + self.get(index, index);
+            index = index + 1;
+        }
+        return total;
+    }
+
+    double sum() {
+        double total = 0.0;
+        int index = 0;
+        int size = self.rowCount * self.columnCount;
+        while (index < size) {
+            total = total + Generic.toDouble(self.cells[index]);
+            index = index + 1;
+        }
+        return total;
+    }
+
+    double mean() {
+        int size = self.rowCount * self.columnCount;
+        if (size == 0) throw new ArithmeticException("Matrix.mean: the matrix is empty");
+        return self.sum() / (double)size;
+    }
+
+    double minimum() {
+        int size = self.rowCount * self.columnCount;
+        if (size == 0) throw new ArithmeticException("Matrix.minimum: the matrix is empty");
+        double best = Generic.toDouble(self.cells[0]);
+        int index = 1;
+        while (index < size) {
+            double value = Generic.toDouble(self.cells[index]);
+            if (value < best) best = value;
+            index = index + 1;
+        }
+        return best;
+    }
+
+    double maximum() {
+        int size = self.rowCount * self.columnCount;
+        if (size == 0) throw new ArithmeticException("Matrix.maximum: the matrix is empty");
+        double best = Generic.toDouble(self.cells[0]);
+        int index = 1;
+        while (index < size) {
+            double value = Generic.toDouble(self.cells[index]);
+            if (value > best) best = value;
+            index = index + 1;
+        }
+        return best;
+    }
+
+    int argmin() {
+        int size = self.rowCount * self.columnCount;
+        if (size == 0) throw new ArithmeticException("Matrix.argmin: the matrix is empty");
+        int best = 0;
+        int index = 1;
+        while (index < size) {
+            if (Generic.toDouble(self.cells[index]) < Generic.toDouble(self.cells[best])) best = index;
+            index = index + 1;
+        }
+        return best;
+    }
+
+    int argmax() {
+        int size = self.rowCount * self.columnCount;
+        if (size == 0) throw new ArithmeticException("Matrix.argmax: the matrix is empty");
+        int best = 0;
+        int index = 1;
+        while (index < size) {
+            if (Generic.toDouble(self.cells[index]) > Generic.toDouble(self.cells[best])) best = index;
+            index = index + 1;
+        }
+        return best;
+    }
+
+    double maxAbs() {
+        double best = 0.0;
+        int index = 0;
+        int size = self.rowCount * self.columnCount;
+        while (index < size) {
+            double value = Math.abs(Generic.toDouble(self.cells[index]));
+            if (value > best) best = value;
+            index = index + 1;
+        }
+        return best;
+    }
+
+    double sumAbs() {
+        double total = 0.0;
+        int index = 0;
+        int size = self.rowCount * self.columnCount;
+        while (index < size) {
+            total = total + Math.abs(Generic.toDouble(self.cells[index]));
+            index = index + 1;
+        }
+        return total;
+    }
+
+    // Maximum absolute column sum.
+    double norm1() {
+        double best = 0.0;
+        int column = 0;
+        while (column < self.columnCount) {
+            double total = 0.0;
+            int row = 0;
+            while (row < self.rowCount) {
+                total = total + Math.abs(self.get(row, column));
+                row = row + 1;
+            }
+            if (total > best) best = total;
+            column = column + 1;
+        }
+        return best;
+    }
+
+    // Maximum absolute row sum.
+    double normInf() {
+        double best = 0.0;
+        int row = 0;
+        while (row < self.rowCount) {
+            double total = 0.0;
+            int column = 0;
+            while (column < self.columnCount) {
+                total = total + Math.abs(self.get(row, column));
+                column = column + 1;
+            }
+            if (total > best) best = total;
+            row = row + 1;
+        }
+        return best;
+    }
+
+    // Frobenius norm.
+    double frobenius() {
+        double total = 0.0;
+        int index = 0;
+        int size = self.rowCount * self.columnCount;
+        while (index < size) {
+            double value = Generic.toDouble(self.cells[index]);
+            total = total + value * value;
+            index = index + 1;
+        }
+        return Math.sqrt(total);
+    }
+
+    // Spectral norm: the largest singular value. It is computed with the power
+    // iteration on A^T A, which only needs matrix products.
+    double spectral() {
+        if (self.rowCount == 0 || self.columnCount == 0) return 0.0;
+        Matrix transposed = self.transpose();
+        Matrix gram = transposed.multiply(self);
+        Vector current = Vector.ones(gram.rows());
+        Vector scale = current.scale(1.0 / current.norm());
+        int step = 0;
+        double value = 0.0;
+        while (step < 200) {
+            Vector next = gram.multiplyVector(scale);
+            double length = next.norm();
+            if (length == 0.0) return 0.0;
+            next = next.scale(1.0 / length);
+            Vector gap = next.subtract(scale);
+            if (gap.norm() < 1e-14) {
+                scale = next;
+                step = 200;
+            } else {
+                scale = next;
+                step = step + 1;
+            }
+        }
+        Vector product = gram.multiplyVector(scale);
+        value = product.dot(scale);
+        if (value < 0.0) value = 0.0;
+        return Math.sqrt(value);
+    }
+
+    bool isSymmetric(double tolerance) {
+        if (!self.isSquare()) return false;
+        double scale = self.maxAbs();
+        if (scale == 0.0) scale = 1.0;
+        int row = 0;
+        while (row < self.rowCount) {
+            int column = row + 1;
+            while (column < self.columnCount) {
+                if (Math.abs(self.get(row, column) - self.get(column, row)) > tolerance * scale) return false;
+                column = column + 1;
+            }
+            row = row + 1;
+        }
+        return true;
+    }
+
+    bool isDiagonal(double tolerance) {
+        double scale = self.maxAbs();
+        if (scale == 0.0) scale = 1.0;
+        int row = 0;
+        while (row < self.rowCount) {
+            int column = 0;
+            while (column < self.columnCount) {
+                if (row != column && Math.abs(self.get(row, column)) > tolerance * scale) return false;
+                column = column + 1;
+            }
+            row = row + 1;
+        }
+        return true;
+    }
+
+    bool isZero(double tolerance) {
+        return self.maxAbs() <= tolerance;
+    }
+
+    bool isFinite() {
+        int index = 0;
+        int size = self.rowCount * self.columnCount;
+        while (index < size) {
+            double value = Generic.toDouble(self.cells[index]);
+            if (value != value) return false;
+            if (value - value != 0.0) return false;
+            index = index + 1;
+        }
+        return true;
+    }
+
+    bool equals(Matrix other, double tolerance) {
+        if (other == null) return false;
+        if (other.rowCount != self.rowCount || other.columnCount != self.columnCount) return false;
+        int row = 0;
+        while (row < self.rowCount) {
+            int column = 0;
+            while (column < self.columnCount) {
+                if (Math.abs(self.get(row, column) - other.get(row, column)) > tolerance) return false;
+                column = column + 1;
+            }
+            row = row + 1;
+        }
+        return true;
+    }
+
+    // ------------------------------------------------------ direct factorizations
+
+    // Determinant by Gaussian elimination with partial pivoting.
+    double determinant() {
+        if (!self.isSquare()) throw new ArgumentException("Matrix.determinant: the matrix must be square");
+        int size = self.rowCount;
+        if (size == 0) return 1.0;
+        Matrix work = self.copy();
+        double result = 1.0;
+        int sign = 1;
+        int step = 0;
+        while (step < size) {
+            int pivot = step;
+            double best = Math.abs(work.get(step, step));
+            int row = step + 1;
+            while (row < size) {
+                double candidate = Math.abs(work.get(row, step));
+                if (candidate > best) {
+                    best = candidate;
+                    pivot = row;
+                }
+                row = row + 1;
+            }
+            if (best == 0.0) return 0.0;
+            if (pivot != step) {
+                work.swapRows(pivot, step);
+                sign = 0 - sign;
+            }
+            double diagonal = work.get(step, step);
+            result = result * diagonal;
+            row = step + 1;
+            while (row < size) {
+                double factor = work.get(row, step) / diagonal;
+                int column = step + 1;
+                while (column < size) {
+                    work.set(row, column, work.get(row, column) - factor * work.get(step, column));
+                    column = column + 1;
+                }
+                work.set(row, step, 0.0);
+                row = row + 1;
+            }
+            step = step + 1;
+        }
+        return result * (double)sign;
+    }
+
+    // Inverse by Gauss-Jordan elimination with partial pivoting.
+    Matrix inverse() {
+        if (!self.isSquare()) throw new ArgumentException("Matrix.inverse: the matrix must be square");
+        int size = self.rowCount;
+        Matrix work = new Matrix(size, size * 2, 0);
+        int row = 0;
+        while (row < size) {
+            int column = 0;
+            while (column < size) {
+                work.cells[row * size * 2 + column] = self.get(row, column);
+                column = column + 1;
+            }
+            work.cells[row * size * 2 + size + row] = 1.0;
+            row = row + 1;
+        }
+        int step = 0;
+        while (step < size) {
+            int pivot = step;
+            double best = Math.abs(work.get(step, step));
+            row = step + 1;
+            while (row < size) {
+                double candidate = Math.abs(work.get(row, step));
+                if (candidate > best) {
+                    best = candidate;
+                    pivot = row;
+                }
+                row = row + 1;
+            }
+            if (best == 0.0) throw new ArithmeticException("Matrix.inverse: the matrix is singular");
+            if (pivot != step) work.swapRows(pivot, step);
+            double diagonal = work.get(step, step);
+            int column = 0;
+            while (column < size * 2) {
+                work.set(step, column, work.get(step, column) / diagonal);
+                column = column + 1;
+            }
+            row = 0;
+            while (row < size) {
+                if (row != step) {
+                    double factor = work.get(row, step);
+                    if (factor != 0.0) {
+                        column = 0;
+                        while (column < size * 2) {
+                            work.set(row, column, work.get(row, column) - factor * work.get(step, column));
+                            column = column + 1;
+                        }
+                    }
+                }
+                row = row + 1;
+            }
+            step = step + 1;
+        }
+        Matrix result = new Matrix(size, size, 0);
+        row = 0;
+        while (row < size) {
+            int column = 0;
+            while (column < size) {
+                result.cells[row * size + column] = work.get(row, size + column);
+                column = column + 1;
+            }
+            row = row + 1;
+        }
+        return result;
+    }
+
+    // ---------------------------------------------------------- element-wise math
+
+    Matrix apply(Function function) {
+        if (function == null) throw new NullPointerException("Matrix.apply: the function is null");
+        Matrix result = new Matrix(self.rowCount, self.columnCount, 0);
+        int index = 0;
+        int size = self.rowCount * self.columnCount;
+        while (index < size) {
+            double input = Generic.toDouble(self.cells[index]);
+            double output = 0.0;
+            Refer into = output;
+            function.invokeInto(Array.Array(input), into);
+            result.cells[index] = (double)into;
+            index = index + 1;
+        }
+        return result;
+    }
+
+    Matrix mapAbs() {
+        Matrix result = new Matrix(self.rowCount, self.columnCount, 0);
+        int index = 0;
+        int size = self.rowCount * self.columnCount;
+        while (index < size) {
+            result.cells[index] = Math.abs(Generic.toDouble(self.cells[index]));
+            index = index + 1;
+        }
+        return result;
+    }
+
+    Matrix mapSqrt() {
+        Matrix result = new Matrix(self.rowCount, self.columnCount, 0);
+        int index = 0;
+        int size = self.rowCount * self.columnCount;
+        while (index < size) {
+            result.cells[index] = Math.sqrt(Generic.toDouble(self.cells[index]));
+            index = index + 1;
+        }
+        return result;
+    }
+
+    Matrix mapExp() {
+        Matrix result = new Matrix(self.rowCount, self.columnCount, 0);
+        int index = 0;
+        int size = self.rowCount * self.columnCount;
+        while (index < size) {
+            result.cells[index] = Math.exp(Generic.toDouble(self.cells[index]));
+            index = index + 1;
+        }
+        return result;
+    }
+
+    Matrix mapLog() {
+        Matrix result = new Matrix(self.rowCount, self.columnCount, 0);
+        int index = 0;
+        int size = self.rowCount * self.columnCount;
+        while (index < size) {
+            result.cells[index] = Math.log(Generic.toDouble(self.cells[index]));
+            index = index + 1;
+        }
+        return result;
+    }
+
+    Matrix mapSin() {
+        Matrix result = new Matrix(self.rowCount, self.columnCount, 0);
+        int index = 0;
+        int size = self.rowCount * self.columnCount;
+        while (index < size) {
+            result.cells[index] = Math.sin(Generic.toDouble(self.cells[index]));
+            index = index + 1;
+        }
+        return result;
+    }
+
+    Matrix mapCos() {
+        Matrix result = new Matrix(self.rowCount, self.columnCount, 0);
+        int index = 0;
+        int size = self.rowCount * self.columnCount;
+        while (index < size) {
+            result.cells[index] = Math.cos(Generic.toDouble(self.cells[index]));
+            index = index + 1;
+        }
+        return result;
+    }
+
+    Matrix mapTan() {
+        Matrix result = new Matrix(self.rowCount, self.columnCount, 0);
+        int index = 0;
+        int size = self.rowCount * self.columnCount;
+        while (index < size) {
+            result.cells[index] = Math.tan(Generic.toDouble(self.cells[index]));
+            index = index + 1;
+        }
+        return result;
+    }
+
+    Matrix mapPow(double exponent) {
+        Matrix result = new Matrix(self.rowCount, self.columnCount, 0);
+        int index = 0;
+        int size = self.rowCount * self.columnCount;
+        while (index < size) {
+            result.cells[index] = Math.pow(Generic.toDouble(self.cells[index]), exponent);
+            index = index + 1;
+        }
+        return result;
+    }
+
+    Matrix clamp(double low, double high) {
+        if (low > high) throw new ArgumentException("Matrix.clamp: the bounds are inverted");
+        Matrix result = new Matrix(self.rowCount, self.columnCount, 0);
+        int index = 0;
+        int size = self.rowCount * self.columnCount;
+        while (index < size) {
+            double value = Generic.toDouble(self.cells[index]);
+            if (value < low) value = low;
+            if (value > high) value = high;
+            result.cells[index] = value;
+            index = index + 1;
+        }
+        return result;
+    }
+
+    // ------------------------------------------------------------------ output
+
+    String toString() {
+        String text = "";
+        int row = 0;
+        while (row < self.rowCount) {
+            text += "[";
+            int column = 0;
+            while (column < self.columnCount) {
+                if (column > 0) text += " ";
+                text += IO.strPrintf("%9.4f", self.get(row, column));
+                column = column + 1;
+            }
+            text += " ]\n";
+            row = row + 1;
+        }
+        return text;
+    }
+}

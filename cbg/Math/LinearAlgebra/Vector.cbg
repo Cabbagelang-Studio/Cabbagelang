@@ -1,0 +1,762 @@
+// MIT License
+//
+// Copyright (c) 2027 Cabbagelang Studio
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+package cbg_linalg;
+
+import "Math";
+import "IO";
+import "Random";
+
+// A dense vector of doubles.
+//
+// The storage is a flat Array of boxed doubles, so a Vector is a value type:
+// assigning it to another variable copies its elements, and every constructor
+// or factory returns an independent object.
+class Vector() {
+
+    // Relative tolerance used by the comparison helpers.
+    static double EPSILON = 2.220446049250313e-16;
+
+    private int count;
+
+    private Array items;
+
+    void __init__(int size = 0) {
+        if (size < 0) throw new RangeException("Vector: a size cannot be negative");
+        self.count = 0;
+        self.items = Array.Array();
+        self.items.reserve(size);
+        while (self.count < size) {
+            self.items.push_back(0.0);
+            self.count = self.count + 1;
+        }
+    }
+
+    // ---------------------------------------------------------------- factories
+
+    static Vector zeros(int size) {
+        return new Vector(size);
+    }
+
+    static Vector ones(int size) {
+        Vector result = new Vector(size);
+        int index = 0;
+        while (index < size) {
+            result.items[index] = 1.0;
+            index = index + 1;
+        }
+        return result;
+    }
+
+    static Vector filled(int size, double value) {
+        Vector result = new Vector(size);
+        int index = 0;
+        while (index < size) {
+            result.items[index] = value;
+            index = index + 1;
+        }
+        return result;
+    }
+
+    // Builds a vector from an Array of numbers. Any numeric element type is
+    // accepted; a non numeric element becomes NaN.
+    static Vector of(Array values) {
+        if (values == null) throw new NullPointerException("Vector.of: the source array is null");
+        Vector result = new Vector(values.size());
+        int index = 0;
+        while (index < values.size()) {
+            result.items[index] = Generic.toDouble(values[index]);
+            index = index + 1;
+        }
+        return result;
+    }
+
+    // 0, 1, 2, ..., size - 1
+    static Vector sequence(int size) {
+        Vector result = new Vector(size);
+        int index = 0;
+        while (index < size) {
+            result.items[index] = (double)index;
+            index = index + 1;
+        }
+        return result;
+    }
+
+    // size equally spaced samples from start to stop, both included.
+    static Vector linspace(double start, double stop, int size) {
+        if (size <= 0) throw new ArgumentException("Vector.linspace: the size must be positive");
+        Vector result = new Vector(size);
+        if (size == 1) {
+            result.items[0] = start;
+            return result;
+        }
+        double step = (stop - start) / (double)(size - 1);
+        int index = 0;
+        while (index < size) {
+            result.items[index] = start + step * (double)index;
+            index = index + 1;
+        }
+        return result;
+    }
+
+    // The index-th unit vector of dimension size.
+    static Vector basis(int size, int index) {
+        if (index < 0 || index >= size) throw new RangeException("Vector.basis: the index is out of range");
+        Vector result = new Vector(size);
+        result.items[index] = 1.0;
+        return result;
+    }
+
+    static Vector random(int size) {
+        Vector result = new Vector(size);
+        int index = 0;
+        while (index < size) {
+            result.items[index] = Random.uniform(0.0, 1.0);
+            index = index + 1;
+        }
+        return result;
+    }
+
+    // ------------------------------------------------------------- element access
+
+    int size() {
+        return self.count;
+    }
+
+    bool isEmpty() {
+        return self.count == 0;
+    }
+
+    double get(int index) {
+        if (index < 0 || index >= self.count)
+            throw new RangeException("Vector.get: the index is out of range");
+        return (double)self.items[index];
+    }
+
+    void set(int index, double value) {
+        if (index < 0 || index >= self.count)
+            throw new RangeException("Vector.set: the index is out of range");
+        self.items[index] = value;
+    }
+
+    // Read-only indexing: v[i] is shorthand for v.get(i).
+    double operator[](int index) {
+        return self.get(index);
+    }
+
+    void addElement(double value) {
+        self.items.push_back(value);
+        self.count = self.count + 1;
+    }
+
+    void reserve(int capacity) {
+        if (capacity > self.count) self.items.reserve(capacity);
+    }
+
+    void clear() {
+        self.items.clear();
+        self.count = 0;
+    }
+
+    void swapElements(int first, int second) {
+        if (first < 0 || first >= self.count || second < 0 || second >= self.count)
+            throw new RangeException("Vector.swapElements: an index is out of range");
+        double held = (double)self.items[first];
+        self.items[first] = (double)self.items[second];
+        self.items[second] = held;
+    }
+
+    Vector copy() {
+        Vector result = new Vector(self.count);
+        int index = 0;
+        while (index < self.count) {
+            result.items[index] = (double)self.items[index];
+            index = index + 1;
+        }
+        return result;
+    }
+
+    Array toArray() {
+        Array result = Array.Array();
+        int index = 0;
+        while (index < self.count) {
+            result.push_back((double)self.items[index]);
+            index = index + 1;
+        }
+        return result;
+    }
+
+    // Container protocol, so `foreach (double value : vector)` works.
+    Generic __iterator_at(int index) {
+        return self.items[index];
+    }
+
+    // ----------------------------------------------------------------- algebra
+
+    static void requireSameSize(Vector left, Vector right, String name) {
+        if (left == null || right == null)
+            throw new NullPointerException(name + ": an operand is null");
+        if (left.count != right.count)
+            throw new ArgumentException(name + ": the dimensions differ");
+    }
+
+    double dot(Vector other) {
+        Vector.requireSameSize(self, other, "Vector.dot");
+        double total = 0.0;
+        int index = 0;
+        while (index < self.count) {
+            total = total + (double)self.items[index] * (double)other.items[index];
+            index = index + 1;
+        }
+        return total;
+    }
+
+    // Three dimensional cross product.
+    Vector cross(Vector other) {
+        Vector.requireSameSize(self, other, "Vector.cross");
+        if (self.count != 3) throw new ArgumentException("Vector.cross: three dimensions are required");
+        Vector result = new Vector(3);
+        double a1 = (double)self.items[1] * (double)other.items[2] - (double)self.items[2] * (double)other.items[1];
+        double a2 = (double)self.items[2] * (double)other.items[0] - (double)self.items[0] * (double)other.items[2];
+        double a3 = (double)self.items[0] * (double)other.items[1] - (double)self.items[1] * (double)other.items[0];
+        result.items[0] = a1;
+        result.items[1] = a2;
+        result.items[2] = a3;
+        return result;
+    }
+
+    Vector add(Vector other) {
+        Vector.requireSameSize(self, other, "Vector.add");
+        Vector result = new Vector(self.count);
+        int index = 0;
+        while (index < self.count) {
+            result.items[index] = (double)self.items[index] + (double)other.items[index];
+            index = index + 1;
+        }
+        return result;
+    }
+
+    Vector subtract(Vector other) {
+        Vector.requireSameSize(self, other, "Vector.subtract");
+        Vector result = new Vector(self.count);
+        int index = 0;
+        while (index < self.count) {
+            result.items[index] = (double)self.items[index] - (double)other.items[index];
+            index = index + 1;
+        }
+        return result;
+    }
+
+    Vector scale(double factor) {
+        Vector result = new Vector(self.count);
+        int index = 0;
+        while (index < self.count) {
+            result.items[index] = (double)self.items[index] * factor;
+            index = index + 1;
+        }
+        return result;
+    }
+
+    Vector negate() {
+        return self.scale(-1.0);
+    }
+
+    Vector divide(double divisor) {
+        if (divisor == 0.0) throw new ArithmeticException("Vector.divide: division by zero");
+        Vector result = new Vector(self.count);
+        int index = 0;
+        while (index < self.count) {
+            result.items[index] = (double)self.items[index] / divisor;
+            index = index + 1;
+        }
+        return result;
+    }
+
+    Vector hadamard(Vector other) {
+        Vector.requireSameSize(self, other, "Vector.hadamard");
+        Vector result = new Vector(self.count);
+        int index = 0;
+        while (index < self.count) {
+            result.items[index] = (double)self.items[index] * (double)other.items[index];
+            index = index + 1;
+        }
+        return result;
+    }
+
+    Vector operator+(Vector other) {
+        return self.add(other);
+    }
+
+    Vector operator-() {
+        return self.negate();
+    }
+
+    Vector operator-(Vector other, int flag) {
+        if (flag == 0) return self.subtract(other);
+        return other.subtract(self);
+    }
+
+    Vector operator*(double factor) {
+        return self.scale(factor);
+    }
+
+    Vector operator/(double divisor, int flag) {
+        return self.divide(divisor);
+    }
+
+    Vector operator+=(Vector other) {
+        if (other == null) throw new NullPointerException("Vector +=: the other operand is null");
+        if (other.count != self.count) throw new ArgumentException("Vector +=: the dimensions differ");
+        int index = 0;
+        while (index < self.count) {
+            self.items[index] = (double)self.items[index] + (double)other.items[index];
+            index = index + 1;
+        }
+        return self;
+    }
+
+    Vector operator-=(Vector other) {
+        if (other == null) throw new NullPointerException("Vector -=: the other operand is null");
+        if (other.count != self.count) throw new ArgumentException("Vector -=: the dimensions differ");
+        int index = 0;
+        while (index < self.count) {
+            self.items[index] = (double)self.items[index] - (double)other.items[index];
+            index = index + 1;
+        }
+        return self;
+    }
+
+    Vector operator*=(double factor) {
+        int index = 0;
+        while (index < self.count) {
+            self.items[index] = (double)self.items[index] * factor;
+            index = index + 1;
+        }
+        return self;
+    }
+
+    Vector operator/=(double divisor) {
+        if (divisor == 0.0) throw new ArithmeticException("Vector /=: division by zero");
+        int index = 0;
+        while (index < self.count) {
+            self.items[index] = (double)self.items[index] / divisor;
+            index = index + 1;
+        }
+        return self;
+    }
+
+    Vector operator=(Vector other) {
+        if (other == null) return null;
+        return other.copy();
+    }
+
+    bool operator==(Vector other) {
+        if (other == null) return false;
+        if (other.count != self.count) return false;
+        int index = 0;
+        while (index < self.count) {
+            if ((double)self.items[index] != (double)other.items[index]) return false;
+            index = index + 1;
+        }
+        return true;
+    }
+
+    bool operator!=(Vector other) {
+        return !(self == other);
+    }
+
+    // -------------------------------------------------------------- measurement
+
+    double norm() {
+        return Math.sqrt(self.dot(self));
+    }
+
+    double norm1() {
+        double total = 0.0;
+        int index = 0;
+        while (index < self.count) {
+            total = total + Math.abs((double)self.items[index]);
+            index = index + 1;
+        }
+        return total;
+    }
+
+    double normInf() {
+        double best = 0.0;
+        int index = 0;
+        while (index < self.count) {
+            double value = Math.abs((double)self.items[index]);
+            if (value > best) best = value;
+            index = index + 1;
+        }
+        return best;
+    }
+
+    double sum() {
+        double total = 0.0;
+        int index = 0;
+        while (index < self.count) {
+            total = total + (double)self.items[index];
+            index = index + 1;
+        }
+        return total;
+    }
+
+    double product() {
+        double total = 1.0;
+        int index = 0;
+        while (index < self.count) {
+            total = total * (double)self.items[index];
+            index = index + 1;
+        }
+        return total;
+    }
+
+    double mean() {
+        if (self.count == 0) throw new ArithmeticException("Vector.mean: the vector is empty");
+        return self.sum() / (double)self.count;
+    }
+
+    double minimum() {
+        if (self.count == 0) throw new ArithmeticException("Vector.minimum: the vector is empty");
+        double best = (double)self.items[0];
+        int index = 1;
+        while (index < self.count) {
+            double value = (double)self.items[index];
+            if (value < best) best = value;
+            index = index + 1;
+        }
+        return best;
+    }
+
+    double maximum() {
+        if (self.count == 0) throw new ArithmeticException("Vector.maximum: the vector is empty");
+        double best = (double)self.items[0];
+        int index = 1;
+        while (index < self.count) {
+            double value = (double)self.items[index];
+            if (value > best) best = value;
+            index = index + 1;
+        }
+        return best;
+    }
+
+    int argmin() {
+        if (self.count == 0) throw new ArithmeticException("Vector.argmin: the vector is empty");
+        int best = 0;
+        int index = 1;
+        while (index < self.count) {
+            if ((double)self.items[index] < (double)self.items[best]) best = index;
+            index = index + 1;
+        }
+        return best;
+    }
+
+    int argmax() {
+        if (self.count == 0) throw new ArithmeticException("Vector.argmax: the vector is empty");
+        int best = 0;
+        int index = 1;
+        while (index < self.count) {
+            if ((double)self.items[index] > (double)self.items[best]) best = index;
+            index = index + 1;
+        }
+        return best;
+    }
+
+    double maxAbs() {
+        double best = 0.0;
+        int index = 0;
+        while (index < self.count) {
+            double value = Math.abs((double)self.items[index]);
+            if (value > best) best = value;
+            index = index + 1;
+        }
+        return best;
+    }
+
+    double distance(Vector other) {
+        Vector difference = self.subtract(other);
+        return difference.norm();
+    }
+
+    // Angle between two vectors, in radians.
+    double angle(Vector other) {
+        double denominator = self.norm() * other.norm();
+        if (denominator == 0.0)
+            throw new ArithmeticException("Vector.angle: a zero vector has no direction");
+        double cosine = self.dot(other) / denominator;
+        if (cosine > 1.0) cosine = 1.0;
+        if (cosine < -1.0) cosine = -1.0;
+        return Math.acos(cosine);
+    }
+
+    Vector normalized() {
+        double length = self.norm();
+        if (length == 0.0) throw new ArithmeticException("Vector.normalized: the vector is zero");
+        return self.scale(1.0 / length);
+    }
+
+    bool isZero(double tolerance) {
+        return self.maxAbs() <= tolerance;
+    }
+
+    bool isFinite() {
+        int index = 0;
+        while (index < self.count) {
+            double value = (double)self.items[index];
+            if (value != value) return false;
+            if (value - value != 0.0) return false;
+            index = index + 1;
+        }
+        return true;
+    }
+
+    bool equals(Vector other, double tolerance) {
+        if (other == null) return false;
+        if (other.count != self.count) return false;
+        int index = 0;
+        while (index < self.count) {
+            double difference = (double)self.items[index] - (double)other.items[index];
+            if (Math.abs(difference) > tolerance) return false;
+            index = index + 1;
+        }
+        return true;
+    }
+
+    // ---------------------------------------------------------- element-wise math
+
+    // Applies a user supplied double -> double function to every element.
+    Vector apply(Function function) {
+        if (function == null) throw new NullPointerException("Vector.apply: the function is null");
+        Vector result = new Vector(self.count);
+        int index = 0;
+        while (index < self.count) {
+            double output = 0.0;
+            Refer into = output;
+            function.invokeInto(Array.Array((double)self.items[index]), into);
+            result.items[index] = (double)into;
+            index = index + 1;
+        }
+        return result;
+    }
+
+    Vector mapAbs() {
+        Vector result = new Vector(self.count);
+        int index = 0;
+        while (index < self.count) {
+            result.items[index] = Math.abs((double)self.items[index]);
+            index = index + 1;
+        }
+        return result;
+    }
+
+    Vector mapSqrt() {
+        Vector result = new Vector(self.count);
+        int index = 0;
+        while (index < self.count) {
+            result.items[index] = Math.sqrt((double)self.items[index]);
+            index = index + 1;
+        }
+        return result;
+    }
+
+    Vector mapExp() {
+        Vector result = new Vector(self.count);
+        int index = 0;
+        while (index < self.count) {
+            result.items[index] = Math.exp((double)self.items[index]);
+            index = index + 1;
+        }
+        return result;
+    }
+
+    Vector mapLog() {
+        Vector result = new Vector(self.count);
+        int index = 0;
+        while (index < self.count) {
+            result.items[index] = Math.log((double)self.items[index]);
+            index = index + 1;
+        }
+        return result;
+    }
+
+    Vector mapSin() {
+        Vector result = new Vector(self.count);
+        int index = 0;
+        while (index < self.count) {
+            result.items[index] = Math.sin((double)self.items[index]);
+            index = index + 1;
+        }
+        return result;
+    }
+
+    Vector mapCos() {
+        Vector result = new Vector(self.count);
+        int index = 0;
+        while (index < self.count) {
+            result.items[index] = Math.cos((double)self.items[index]);
+            index = index + 1;
+        }
+        return result;
+    }
+
+    Vector mapTan() {
+        Vector result = new Vector(self.count);
+        int index = 0;
+        while (index < self.count) {
+            result.items[index] = Math.tan((double)self.items[index]);
+            index = index + 1;
+        }
+        return result;
+    }
+
+    Vector mapPow(double exponent) {
+        Vector result = new Vector(self.count);
+        int index = 0;
+        while (index < self.count) {
+            result.items[index] = Math.pow((double)self.items[index], exponent);
+            index = index + 1;
+        }
+        return result;
+    }
+
+    Vector clamp(double low, double high) {
+        if (low > high) throw new ArgumentException("Vector.clamp: the bounds are inverted");
+        Vector result = new Vector(self.count);
+        int index = 0;
+        while (index < self.count) {
+            double value = (double)self.items[index];
+            if (value < low) value = low;
+            if (value > high) value = high;
+            result.items[index] = value;
+            index = index + 1;
+        }
+        return result;
+    }
+
+    // ---------------------------------------------------------------- reshaping
+
+    // Elements [from, to); negative indices count from the end.
+    Vector slice(int from, int to) {
+        int start = from;
+        int stop = to;
+        if (start < 0) start = self.count + start;
+        if (stop < 0) stop = self.count + stop;
+        if (start < 0 || stop > self.count || start > stop)
+            throw new RangeException("Vector.slice: the range is invalid");
+        Vector result = new Vector(stop - start);
+        int index = start;
+        while (index < stop) {
+            result.items[index - start] = (double)self.items[index];
+            index = index + 1;
+        }
+        return result;
+    }
+
+    Vector concat(Vector other) {
+        if (other == null) throw new NullPointerException("Vector.concat: the other vector is null");
+        Vector result = new Vector(self.count + other.count);
+        int index = 0;
+        while (index < self.count) {
+            result.items[index] = (double)self.items[index];
+            index = index + 1;
+        }
+        int second = 0;
+        while (second < other.count) {
+            result.items[self.count + second] = (double)other.items[second];
+            second = second + 1;
+        }
+        return result;
+    }
+
+    Vector reversed() {
+        Vector result = new Vector(self.count);
+        int index = 0;
+        while (index < self.count) {
+            result.items[index] = (double)self.items[self.count - 1 - index];
+            index = index + 1;
+        }
+        return result;
+    }
+
+    // Sorts the elements in ascending order (in place) with a simple hybrid of
+    // insertion sort for short runs and quicksort for the rest.
+    void sortAscending() {
+        Vector.sortRange(self, 0, self.count - 1);
+    }
+
+    private static void sortRange(Vector data, int from, int to) {
+        int low = from;
+        int high = to;
+        while (low < high) {
+            if (high - low < 16) {
+                int index = low + 1;
+                while (index <= high) {
+                    double held = (double)data.items[index];
+                    int position = index - 1;
+                    while (position >= low && (double)data.items[position] > held) {
+                        data.items[position + 1] = (double)data.items[position];
+                        position = position - 1;
+                    }
+                    data.items[position + 1] = held;
+                    index = index + 1;
+                }
+                return;
+            }
+            double pivot = (double)data.items[(low + high) / 2];
+            int left = low;
+            int right = high;
+            while (left <= right) {
+                while ((double)data.items[left] < pivot) left = left + 1;
+                while ((double)data.items[right] > pivot) right = right - 1;
+                if (left <= right) {
+                    double held = (double)data.items[left];
+                    data.items[left] = (double)data.items[right];
+                    data.items[right] = held;
+                    left = left + 1;
+                    right = right - 1;
+                }
+            }
+            if (right - low < high - left) {
+                Vector.sortRange(data, low, right);
+                low = left;
+            } else {
+                Vector.sortRange(data, left, high);
+                high = right;
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ output
+
+    String toString() {
+        String text = "[";
+        int index = 0;
+        while (index < self.count) {
+            if (index > 0) text += ", ";
+            text += IO.strPrintf("%.4f", (double)self.items[index]);
+            index = index + 1;
+        }
+        text += "]";
+        return text;
+    }
+}

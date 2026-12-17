@@ -1,0 +1,171 @@
+// MIT License
+//
+// Copyright (c) 2027 Cabbagelang Studio
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+package cbg;
+
+// Dense and sparse linear algebra for Cabbagelang.
+//
+//   Vector, Matrix      dense containers with row and column major storage
+//   Complex             complex scalars, used by the eigen solvers
+//   Decomposition       LU, QR, Cholesky, SVD, symmetric and general eigen, Schur
+//   Solver              solve, least squares, inverse, pseudo inverse, rank, cond
+//   Sparse              compressed sparse row matrices with conjugate gradient
+//   Geometry            quaternions, rigid transforms and planes
+//
+// Typical use:
+//
+//   import "Math/LinearAlgebra";
+//
+//   Matrix a = Matrix.fromRows(Array.Array(
+//       Array.Array(4.0, 1.0),
+//       Array.Array(1.0, 3.0)));
+//   Vector b = Vector.of(Array.Array(1.0, 2.0));
+//   Vector x = LinearAlgebra.solve(a, b);
+import "Math";
+import "IO";
+import "Math/LinearAlgebra/Vector";
+import "Math/LinearAlgebra/Matrix";
+import "Math/LinearAlgebra/Complex";
+import "Math/LinearAlgebra/Decomposition";
+import "Math/LinearAlgebra/Solver";
+import "Math/LinearAlgebra/Sparse";
+import "Math/LinearAlgebra/Geometry";
+
+// Thin facade that keeps the most common entry points one call away, so callers
+// do not have to remember which factorisation suits which matrix.
+class LinearAlgebra() {
+
+    static String version() {
+        return "1.0.0";
+    }
+
+    static Matrix zeros(int rows, int columns) {
+        return Matrix.zeros(rows, columns);
+    }
+
+    static Matrix ones(int rows, int columns) {
+        return Matrix.ones(rows, columns);
+    }
+
+    static Matrix identity(int size) {
+        return Matrix.identity(size);
+    }
+
+    static Matrix random(int rows, int columns) {
+        return Matrix.random(rows, columns);
+    }
+
+    static Vector vector(Array values) {
+        return Vector.of(values);
+    }
+
+    static Matrix matrix(Array rows) {
+        return Matrix.fromRows(rows);
+    }
+
+    static Vector solve(Matrix coefficient, Vector right) {
+        return Solver.solve(coefficient, right);
+    }
+
+    static Vector leastSquares(Matrix coefficient, Vector right) {
+        return Solver.leastSquares(coefficient, right);
+    }
+
+    static Matrix inverse(Matrix source) {
+        return Solver.inverse(source);
+    }
+
+    static Matrix pseudoInverse(Matrix source) {
+        return Solver.pseudoInverse(source);
+    }
+
+    static double determinant(Matrix source) {
+        return Solver.determinant(source);
+    }
+
+    static int rank(Matrix source) {
+        return Solver.rank(source);
+    }
+
+    static double condition(Matrix source) {
+        return Solver.condition(source);
+    }
+
+    static LU lu(Matrix source) {
+        return LU.of(source);
+    }
+
+    static QR qr(Matrix source) {
+        return QR.of(source);
+    }
+
+    static Cholesky cholesky(Matrix source) {
+        return Cholesky.of(source);
+    }
+
+    static SVD svd(Matrix source) {
+        return SVD.of(source);
+    }
+
+    static SymmetricEigen symmetricEigen(Matrix source) {
+        return SymmetricEigen.of(source);
+    }
+
+    static Schur schur(Matrix source) {
+        return Schur.of(source);
+    }
+
+    static Eigen eigen(Matrix source) {
+        return Eigen.of(source);
+    }
+
+    static SparseMatrix sparse(Matrix source) {
+        return SparseMatrix.ofDense(source);
+    }
+
+    // Length of a three dimensional vector, useful for the geometry helpers.
+    static double length(Vector value) {
+        if (value == null) throw new NullPointerException("LinearAlgebra.length: the vector is null");
+        return value.norm();
+    }
+
+    // Angle in radians between two vectors of any dimension.
+    static double angle(Vector first, Vector second) {
+        if (first == null || second == null)
+            throw new NullPointerException("LinearAlgebra.angle: an argument is null");
+        return first.angle(second);
+    }
+
+    // Cosine of the angle between two vectors, clamped against rounding drift.
+    static double cosine(Vector first, Vector second) {
+        if (first == null || second == null)
+            throw new NullPointerException("LinearAlgebra.cosine: an argument is null");
+        double left = first.norm();
+        double right = second.norm();
+        if (left == 0.0 || right == 0.0)
+            throw new ArithmeticException("LinearAlgebra.cosine: a vector is zero");
+        double value = first.dot(second) / (left * right);
+        if (value > 1.0) return 1.0;
+        if (value < 0.0 - 1.0) return 0.0 - 1.0;
+        return value;
+    }
+}

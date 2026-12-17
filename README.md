@@ -470,6 +470,14 @@ Modules under `cbg/` declare `package cbg;` and are imported by module name:
 | Algorithms/Graph | `import "Algorithms/Graph";` | `Graph`: `addVertex`, `addEdge`, `addArc`, `shortestPaths`, `Floyd`, `minimumSpanningTree`, `totalWeight`, `topologicalOrder`, `stronglyConnectedComponents`, `vertexBiconnectedComponents`, `edgeBiconnectedComponents` |
 | Algorithms/ModInt | `import "Algorithms/ModInt";` | Modular integers: `of`, `add`, `subtract`, `multiply`, `pow`, `inverse` |
 | Algorithms/SparseTable | `import "Algorithms/SparseTable";` | Static range queries: `query(left, right)`, returning a `double` |
+| Math/LinearAlgebra | `import "Math/LinearAlgebra";` | Dense and sparse linear algebra with a `LinearAlgebra` facade over `Vector`, `Matrix`, `LU`, `QR`, `Cholesky`, `SVD`, `Eigen`, `Schur`, `Solver`, `SparseMatrix`, `Quaternion`, `Transform` and `Plane` |
+| Math/LinearAlgebra/Vector | `import "Math/LinearAlgebra/Vector";` | Dense vectors: arithmetic, `dot`, `cross`, norms, elementwise maps, `slice`, `concat`, sorting |
+| Math/LinearAlgebra/Matrix | `import "Math/LinearAlgebra/Matrix";` | Dense matrices in row or column major order: products, `transpose`, `submatrix`, `kron`, `determinant`, `inverse`, norms |
+| Math/LinearAlgebra/Complex | `import "Math/LinearAlgebra/Complex";` | Complex scalars: `add`, `multiply`, `divide`, `magnitude`, `argument`, `squareRoot`, `power` |
+| Math/LinearAlgebra/Decomposition | `import "Math/LinearAlgebra/Decomposition";` | `LU`, `QR`, `Cholesky`, `SVD`, `SymmetricEigen`, `Eigen` and `Schur` factorisations |
+| Math/LinearAlgebra/Solver | `import "Math/LinearAlgebra/Solver";` | `solve`, `solveMany`, `leastSquares`, `inverse`, `pseudoInverse`, `rank`, `condition`, `determinant`, `nullSpace`, `minimumNorm` |
+| Math/LinearAlgebra/Sparse | `import "Math/LinearAlgebra/Sparse";` | Compressed sparse row `SparseMatrix` with `fromTriplets`, `multiply`, `transpose`, `conjugateGradient` |
+| Math/LinearAlgebra/Geometry | `import "Math/LinearAlgebra/Geometry";` | `Quaternion`, `Transform` and `Plane` for graphics, robotics and simulation |
 
 Ordered containers (`Set`, `Map`, `PriorityQueue`, and so on) compare and order their elements numerically, so `Map` keys must be numeric. `UnorderedSet` / `UnorderedMap` are unordered and find keys by equality with a linear scan, so they accept non-numeric keys such as strings:
 

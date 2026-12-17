@@ -1,0 +1,413 @@
+// MIT License
+//
+// Copyright (c) 2027 Cabbagelang Studio
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+package cbg_linalg;
+
+import "Math";
+import "IO";
+import "Math/LinearAlgebra/Vector";
+import "Math/LinearAlgebra/Matrix";
+
+// Compressed sparse row matrix. Column indices inside every row are kept
+// sorted, which keeps the matrix-vector product cache friendly and makes row
+// lookups logarithmic.
+class SparseMatrix() {
+
+    private int rowCount;
+
+    private int columnCount;
+
+    private Array rowStarts;
+
+    private Array columnIndices;
+
+    private Array entries;
+
+    static SparseMatrix empty(int rows, int columns) {
+        if (rows < 0 || columns < 0) throw new ArgumentException("SparseMatrix.empty: the dimensions must be non negative");
+        SparseMatrix result = new SparseMatrix();
+        result.rowCount = rows;
+        result.columnCount = columns;
+        result.rowStarts = Array.Array();
+        result.columnIndices = Array.Array();
+        result.entries = Array.Array();
+        int index = 0;
+        while (index <= rows) {
+            result.rowStarts.push_back(0);
+            index = index + 1;
+        }
+        return result;
+    }
+
+    static SparseMatrix identity(int size) {
+        SparseMatrix result = SparseMatrix.empty(size, size);
+        int index = 0;
+        while (index < size) {
+            result.appendEntry(index, index, 1.0);
+            index = index + 1;
+        }
+        return result;
+    }
+
+    static SparseMatrix diagonal(Vector values) {
+        SparseMatrix result = SparseMatrix.empty(values.size(), values.size());
+        int index = 0;
+        while (index < values.size()) {
+            result.appendEntry(index, index, values.get(index));
+            index = index + 1;
+        }
+        return result;
+    }
+
+    static SparseMatrix ofDense(Matrix source) {
+        if (source == null) throw new NullPointerException("SparseMatrix.ofDense: the matrix is null");
+        SparseMatrix result = SparseMatrix.empty(source.rows(), source.columns());
+        int row = 0;
+        while (row < source.rows()) {
+            int column = 0;
+            while (column < source.columns()) {
+                double value = source.get(row, column);
+                if (value != 0.0) result.appendEntry(row, column, value);
+                column = column + 1;
+            }
+            row = row + 1;
+        }
+        return result;
+    }
+
+    // Builds the matrix from coordinate triplets. Duplicate coordinates are
+    // summed, which is what assembly of finite element style problems needs.
+    static SparseMatrix fromTriplets(int rows, int columns, Array rowIndices, Array columnIndices, Array values) {
+        if (rowIndices == null || columnIndices == null || values == null)
+            throw new NullPointerException("SparseMatrix.fromTriplets: the triplet arrays are null");
+        if (rowIndices.size() != columnIndices.size() || rowIndices.size() != values.size())
+            throw new ArgumentException("SparseMatrix.fromTriplets: the triplet arrays differ in length");
+        int count = rowIndices.size();
+        Array starts = Array.Array();
+        int index = 0;
+        while (index <= rows) {
+            starts.push_back(0);
+            index = index + 1;
+        }
+        index = 0;
+        while (index < count) {
+            int row = (int)rowIndices[index];
+            if (row < 0 || row >= rows) throw new RangeException("SparseMatrix.fromTriplets: the row index is out of range");
+            int column = (int)columnIndices[index];
+            if (column < 0 || column >= columns) throw new RangeException("SparseMatrix.fromTriplets: the column index is out of range");
+            starts[row] = (int)starts[row] + 1;
+            index = index + 1;
+        }
+        int running = 0;
+        index = 0;
+        while (index < rows) {
+            int current = (int)starts[index];
+            starts[index] = running;
+            running = running + current;
+            index = index + 1;
+        }
+        starts[rows] = running;
+        Array cursor = Array.Array();
+        index = 0;
+        while (index < rows) {
+            cursor.push_back(starts[index]);
+            index = index + 1;
+        }
+        Array scratchColumns = Array.Array();
+        Array scratchValues = Array.Array();
+        index = 0;
+        while (index < count) {
+            scratchColumns.push_back(0);
+            scratchValues.push_back(0.0);
+            index = index + 1;
+        }
+        index = 0;
+        while (index < count) {
+            int row = (int)rowIndices[index];
+            int position = (int)cursor[row];
+            scratchColumns[position] = (int)columnIndices[index];
+            scratchValues[position] = (double)values[index];
+            cursor[row] = position + 1;
+            index = index + 1;
+        }
+        SparseMatrix result = new SparseMatrix();
+        result.rowCount = rows;
+        result.columnCount = columns;
+        result.rowStarts = Array.Array();
+        result.columnIndices = Array.Array();
+        result.entries = Array.Array();
+        int row = 0;
+        while (row < rows) {
+            int from = (int)starts[row];
+            int to = (int)starts[row + 1];
+            int length = to - from;
+            int outer = 0;
+            while (outer < length) {
+                int best = outer;
+                int inner = outer + 1;
+                while (inner < length) {
+                    if ((int)scratchColumns[from + inner] < (int)scratchColumns[from + best]) best = inner;
+                    inner = inner + 1;
+                }
+                if (best != outer) {
+                    int heldColumn = (int)scratchColumns[from + outer];
+                    scratchColumns[from + outer] = (int)scratchColumns[from + best];
+                    scratchColumns[from + best] = heldColumn;
+                    double heldValue = (double)scratchValues[from + outer];
+                    scratchValues[from + outer] = (double)scratchValues[from + best];
+                    scratchValues[from + best] = heldValue;
+                }
+                outer = outer + 1;
+            }
+            result.rowStarts.push_back(result.columnIndices.size());
+            int kept = 0;
+            while (kept < length) {
+                int column = (int)scratchColumns[from + kept];
+                double value = (double)scratchValues[from + kept];
+                result.columnIndices.push_back(column);
+                result.entries.push_back(value);
+                int next = kept + 1;
+                while (next < length && (int)scratchColumns[from + next] == column) {
+                    double accumulated = (double)result.entries[result.entries.size() - 1];
+                    result.entries[result.entries.size() - 1] = accumulated + (double)scratchValues[from + next];
+                    next = next + 1;
+                }
+                kept = next;
+            }
+            row = row + 1;
+        }
+        result.rowStarts.push_back(result.columnIndices.size());
+        return result;
+    }
+
+    // Appends a single entry at the end of the storage. Entries must arrive row
+    // by row in increasing order, with increasing column inside a row.
+    private void appendEntry(int row, int column, double value) {
+        if (row < 0 || row >= self.rowCount)
+            throw new RangeException("SparseMatrix.appendEntry: the row is out of range");
+        if (column < 0 || column >= self.columnCount)
+            throw new RangeException("SparseMatrix.appendEntry: the column is out of range");
+        self.columnIndices.push_back(column);
+        self.entries.push_back(value);
+        int index = row + 1;
+        while (index < self.rowStarts.size()) {
+            self.rowStarts[index] = (int)self.rowStarts[index] + 1;
+            index = index + 1;
+        }
+    }
+
+    int rows() {
+        return self.rowCount;
+    }
+
+    int columns() {
+        return self.columnCount;
+    }
+
+    int nonZeros() {
+        return self.columnIndices.size();
+    }
+
+    double density() {
+        int total = self.rowCount * self.columnCount;
+        if (total == 0) return 0.0;
+        return (double)self.nonZeros() / (double)total;
+    }
+
+    double get(int row, int column) {
+        if (row < 0 || row >= self.rowCount) throw new RangeException("SparseMatrix.get: the row is out of range");
+        if (column < 0 || column >= self.columnCount) throw new RangeException("SparseMatrix.get: the column is out of range");
+        int low = (int)self.rowStarts[row];
+        int high = (int)self.rowStarts[row + 1];
+        while (low < high) {
+            int middle = (low + high) / 2;
+            int stored = (int)self.columnIndices[middle];
+            if (stored == column) return (double)self.entries[middle];
+            if (stored < column) {
+                low = middle + 1;
+            } else {
+                high = middle;
+            }
+        }
+        return 0.0;
+    }
+
+    Matrix toDense() {
+        Matrix result = Matrix.zeros(self.rowCount, self.columnCount);
+        int row = 0;
+        while (row < self.rowCount) {
+            int from = (int)self.rowStarts[row];
+            int to = (int)self.rowStarts[row + 1];
+            int index = from;
+            while (index < to) {
+                result.set(row, (int)self.columnIndices[index], (double)self.entries[index]);
+                index = index + 1;
+            }
+            row = row + 1;
+        }
+        return result;
+    }
+
+    Vector multiply(Vector vector) {
+        if (vector == null) throw new NullPointerException("SparseMatrix.multiply: the vector is null");
+        if (vector.size() != self.columnCount)
+            throw new ArgumentException("SparseMatrix.multiply: the dimensions differ");
+        Vector result = new Vector(self.rowCount);
+        int row = 0;
+        while (row < self.rowCount) {
+            int from = (int)self.rowStarts[row];
+            int to = (int)self.rowStarts[row + 1];
+            double total = 0.0;
+            int index = from;
+            while (index < to) {
+                total = total + (double)self.entries[index] * vector.get((int)self.columnIndices[index]);
+                index = index + 1;
+            }
+            result.set(row, total);
+            row = row + 1;
+        }
+        return result;
+    }
+
+    Vector transposeMultiply(Vector vector) {
+        if (vector == null) throw new NullPointerException("SparseMatrix.transposeMultiply: the vector is null");
+        if (vector.size() != self.rowCount)
+            throw new ArgumentException("SparseMatrix.transposeMultiply: the dimensions differ");
+        Vector result = new Vector(self.columnCount);
+        int row = 0;
+        while (row < self.rowCount) {
+            int from = (int)self.rowStarts[row];
+            int to = (int)self.rowStarts[row + 1];
+            double value = vector.get(row);
+            int index = from;
+            while (index < to) {
+                int column = (int)self.columnIndices[index];
+                result.set(column, result.get(column) + (double)self.entries[index] * value);
+                index = index + 1;
+            }
+            row = row + 1;
+        }
+        return result;
+    }
+
+    SparseMatrix transpose() {
+        Array rows = Array.Array();
+        Array columns = Array.Array();
+        Array values = Array.Array();
+        int row = 0;
+        while (row < self.rowCount) {
+            int from = (int)self.rowStarts[row];
+            int to = (int)self.rowStarts[row + 1];
+            int index = from;
+            while (index < to) {
+                rows.push_back((int)self.columnIndices[index]);
+                columns.push_back(row);
+                values.push_back((double)self.entries[index]);
+                index = index + 1;
+            }
+            row = row + 1;
+        }
+        SparseMatrix result = SparseMatrix.fromTriplets(self.columnCount, self.rowCount, rows, columns, values);
+        return result;
+    }
+
+    SparseMatrix scale(double factor) {
+        Array rows = Array.Array();
+        Array columns = Array.Array();
+        Array values = Array.Array();
+        int row = 0;
+        while (row < self.rowCount) {
+            int from = (int)self.rowStarts[row];
+            int to = (int)self.rowStarts[row + 1];
+            int index = from;
+            while (index < to) {
+                rows.push_back(row);
+                columns.push_back((int)self.columnIndices[index]);
+                values.push_back((double)self.entries[index] * factor);
+                index = index + 1;
+            }
+            row = row + 1;
+        }
+        return SparseMatrix.fromTriplets(self.rowCount, self.columnCount, rows, columns, values);
+    }
+
+    double frobenius() {
+        double total = 0.0;
+        int index = 0;
+        while (index < self.entries.size()) {
+            double value = (double)self.entries[index];
+            total = total + value * value;
+            index = index + 1;
+        }
+        return Math.sqrt(total);
+    }
+
+    // Conjugate gradient for symmetric positive definite systems. Returns the
+    // iterate reached when the relative residual falls below the tolerance or
+    // the iteration budget is exhausted.
+    Vector conjugateGradient(Vector right, int maxIterations, double tolerance) {
+        if (right == null) throw new NullPointerException("SparseMatrix.conjugateGradient: the right hand side is null");
+        if (!self.isSquare()) throw new ArgumentException("SparseMatrix.conjugateGradient: the matrix must be square");
+        if (right.size() != self.rowCount)
+            throw new ArgumentException("SparseMatrix.conjugateGradient: the dimensions differ");
+        int budget = maxIterations;
+        if (budget <= 0) budget = self.rowCount * 4;
+        Vector solution = new Vector(self.rowCount);
+        Vector residual = right.copy();
+        Vector direction = residual.copy();
+        double sqaure = residual.dot(residual);
+        if (sqaure == 0.0) return solution;
+        double target = tolerance * Math.sqrt(sqaure);
+        int iteration = 0;
+        while (iteration < budget) {
+            if (Math.sqrt(sqaure) <= target) break;
+            Vector applied = self.multiply(direction);
+            double curvature = direction.dot(applied);
+            if (curvature == 0.0) break;
+            double step = sqaure / curvature;
+            solution = solution + direction.scale(step);
+            residual = residual - applied.scale(step);
+            double updated = residual.dot(residual);
+            if (Math.sqrt(updated) <= target) {
+                sqaure = updated;
+                break;
+            }
+            double ratio = updated / sqaure;
+            direction = residual + direction.scale(ratio);
+            sqaure = updated;
+            iteration = iteration + 1;
+        }
+        return solution;
+    }
+
+    bool isSquare() {
+        return self.rowCount == self.columnCount;
+    }
+
+    String toString() {
+        String result = "SparseMatrix(";
+        String rows = IO.strPrintf("%d", self.rowCount);
+        String columns = IO.strPrintf("%d", self.columnCount);
+        String stored = IO.strPrintf("%d", self.nonZeros());
+        return result + rows + "x" + columns + ", " + stored + " entries)";
+    }
+}

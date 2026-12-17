@@ -1,0 +1,133 @@
+// Tests for Math/LinearAlgebra/Sparse.
+
+package main;
+
+import "IO";
+import "Math";
+import "Math/LinearAlgebra/Vector";
+import "Math/LinearAlgebra/Matrix";
+import "Math/LinearAlgebra/Sparse";
+
+class Main() {
+    static int fails = 0;
+
+    static void check(bool ok, String tag) {
+        if (!ok) {
+            IO.printLine("fail " + tag);
+            Main.fails = Main.fails + 1;
+        }
+    }
+
+    static void near(double actual, double expected, double tolerance, String tag) {
+        double gap = actual - expected;
+        if (gap < 0.0) gap = 0.0 - gap;
+        if (gap > tolerance) {
+            IO.printf("fail %s: got %f want %f\n", tag, actual, expected);
+            Main.fails = Main.fails + 1;
+        }
+    }
+
+    static void sameInt(int actual, int expected, String tag) {
+        if (actual != expected) {
+            IO.printf("fail %s: got %d want %d\n", tag, actual, expected);
+            Main.fails = Main.fails + 1;
+        }
+    }
+
+    static void finish(String name) {
+        if (Main.fails == 0) {
+            IO.printLine("PASS " + name);
+        } else {
+            IO.printf("FAILED %s %d\n", name, Main.fails);
+        }
+    }
+
+    static SparseMatrix tridiagonal(int size) {
+        Array rowIndices = Array.Array();
+        Array columnIndices = Array.Array();
+        Array values = Array.Array();
+        int index = 0;
+        while (index < size) {
+            rowIndices.push_back(index);
+            columnIndices.push_back(index);
+            values.push_back(2.0);
+            if (index + 1 < size) {
+                rowIndices.push_back(index);
+                columnIndices.push_back(index + 1);
+                values.push_back(0.0 - 1.0);
+                rowIndices.push_back(index + 1);
+                columnIndices.push_back(index);
+                values.push_back(0.0 - 1.0);
+            }
+            index = index + 1;
+        }
+        return SparseMatrix.fromTriplets(size, size, rowIndices, columnIndices, values);
+    }
+
+    static void main() {
+        SparseMatrix a = Main.tridiagonal(5);
+        Main.sameInt(a.rows(), 5, "rows");
+        Main.sameInt(a.columns(), 5, "columns");
+        Main.check(a.isSquare(), "isSquare");
+        Main.sameInt(a.nonZeros(), 13, "nonZeros");
+        Main.near(a.density(), 0.52, 0.000001, "density");
+        Main.near(a.get(0, 0), 2.0, 0.000001, "get diagonal");
+        Main.near(a.get(0, 1), 0.0 - 1.0, 0.000001, "get off diagonal");
+        Main.near(a.get(0, 4), 0.0, 0.000001, "get zero");
+        Main.near(a.frobenius(), 5.2915026221, 0.000001, "frobenius");
+
+        Matrix dense = a.toDense();
+        Main.sameInt(dense.rows(), 5, "dense rows");
+        Main.near(dense.get(4, 4), 2.0, 0.000001, "dense corner");
+
+        Vector ones = Vector.ones(5);
+        Vector applied = a.multiply(ones);
+        Main.near(applied.get(0), 1.0, 0.000001, "multiply first");
+        Main.near(applied.get(2), 0.0, 0.000001, "multiply middle");
+        Main.near(applied.get(4), 1.0, 0.000001, "multiply last");
+
+        Vector transposedApply = a.transposeMultiply(ones);
+        Main.near(transposedApply.get(2), 0.0, 0.000001, "transposeMultiply");
+
+        SparseMatrix transposed = a.transpose();
+        Main.near(transposed.get(1, 0), 0.0 - 1.0, 0.000001, "transpose value");
+        Main.sameInt(transposed.nonZeros(), 13, "transpose nonZeros");
+
+        SparseMatrix scaled = a.scale(3.0);
+        Main.near(scaled.get(0, 0), 6.0, 0.000001, "scale");
+
+        Vector solution = a.conjugateGradient(applied, 100, 1.0e-12);
+        Main.sameInt(solution.size(), 5, "cg size");
+        Main.near(solution.get(0), 1.0, 0.000001, "cg first");
+        Main.near(solution.get(2), 1.0, 0.000001, "cg middle");
+        Main.near(solution.get(4), 1.0, 0.000001, "cg last");
+
+        SparseMatrix identity = SparseMatrix.identity(3);
+        Main.sameInt(identity.nonZeros(), 3, "identity nonZeros");
+        Main.near(identity.get(1, 1), 1.0, 0.000001, "identity value");
+        Main.near(identity.get(1, 2), 0.0, 0.000001, "identity zero");
+
+        Vector diagonalValues = Vector.of(Array.Array(1.0, 2.0, 3.0));
+        SparseMatrix diagonal = SparseMatrix.diagonal(diagonalValues);
+        Main.near(diagonal.get(2, 2), 3.0, 0.000001, "diagonal value");
+
+        Matrix denseSource = Matrix.fromRows(Array.Array(
+            Array.Array(1.0, 0.0, 2.0),
+            Array.Array(0.0, 0.0, 0.0),
+            Array.Array(3.0, 0.0, 4.0)
+        ));
+        SparseMatrix packed = SparseMatrix.ofDense(denseSource);
+        Main.sameInt(packed.nonZeros(), 4, "ofDense nonZeros");
+        Matrix unpacked = packed.toDense();
+        Main.check(unpacked.equals(denseSource, 0.000001), "ofDense roundTrip");
+
+        SparseMatrix nothing = SparseMatrix.empty(4, 4);
+        Main.sameInt(nothing.nonZeros(), 0, "empty nonZeros");
+        Main.near(nothing.density(), 0.0, 0.000001, "empty density");
+
+        String text = a.toString();
+        Main.check(text.size() > 0, "toString");
+
+        Main.finish("sparse_test");
+    }
+}

@@ -1,0 +1,133 @@
+// MIT License
+//
+// Copyright (c) 2027 Cabbagelang Studio
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+package main;
+
+import "IO";
+import "Math";
+import "Math/LinearAlgebra/Complex";
+
+class Main() {
+    static int fails = 0;
+
+    static void check(bool ok, String tag) {
+        if (!ok) {
+            IO.printLine("fail " + tag);
+            Main.fails = Main.fails + 1;
+        }
+    }
+
+    static void close(double actual, double expected, String tag) {
+        double gap = actual - expected;
+        if (gap < 0.0) gap = 0.0 - gap;
+        if (gap > 0.000001) {
+            IO.printf("fail %s: got %f want %f\n", tag, actual, expected);
+            Main.fails = Main.fails + 1;
+        }
+    }
+
+    static void finish(String name) {
+        if (Main.fails == 0) {
+            IO.printLine("PASS " + name);
+        } else {
+            IO.printf("FAILED %s %d\n", name, Main.fails);
+        }
+    }
+
+    static void main() {
+        Complex value = Complex.of(1.0, 2.0);
+        Main.close(value.real(), 1.0, "real");
+        Main.close(value.imaginary(), 2.0, "imaginary");
+        Main.check(!value.isReal(), "not real");
+        Main.close(value.magnitude(), 2.2360679775, "magnitude");
+        Main.close(value.squaredMagnitude(), 5.0, "squaredMagnitude");
+        Main.close(value.argument(), 1.1071487178, "argument");
+
+        Complex conjugate = value.conjugate();
+        Main.close(conjugate.real(), 1.0, "conjugate real");
+        Main.close(conjugate.imaginary(), 0.0 - 2.0, "conjugate imaginary");
+
+        Complex other = Complex.of(3.0, 0.0 - 1.0);
+        Main.check(other.isReal() == false, "other not real");
+        Complex sum = value.add(other);
+        Main.close(sum.real(), 4.0, "add real");
+        Main.close(sum.imaginary(), 1.0, "add imaginary");
+        Complex difference = value.subtract(other);
+        Main.close(difference.real(), 0.0 - 2.0, "subtract real");
+        Main.close(difference.imaginary(), 3.0, "subtract imaginary");
+
+        Complex product = value.multiply(other);
+        Main.close(product.real(), 5.0, "multiply real");
+        Main.close(product.imaginary(), 5.0, "multiply imaginary");
+        Complex quotient = product.divide(value);
+        Main.close(quotient.real(), 3.0, "divide real");
+        Main.close(quotient.imaginary(), 0.0 - 1.0, "divide imaginary");
+
+        Complex scaled = value.scale(2.0);
+        Main.close(scaled.real(), 2.0, "scale");
+        Complex negated = value.negate();
+        Main.close(negated.real(), 0.0 - 1.0, "negate");
+        Complex reciprocal = value.reciprocal();
+        Complex unity = reciprocal.multiply(value);
+        Main.close(unity.real(), 1.0, "reciprocal real");
+        Main.close(unity.imaginary(), 0.0, "reciprocal imaginary");
+
+        Complex unit = Complex.imaginaryUnit();
+        Main.close(unit.real(), 0.0, "unit real");
+        Main.close(unit.imaginary(), 1.0, "unit imaginary");
+        Complex squared = unit.multiply(unit);
+        Main.close(squared.real(), 0.0 - 1.0, "i squared");
+
+        Complex root = squared.squareRoot();
+        Main.check(root.equals(unit, 0.000001) || root.equals(unit.negate(), 0.000001), "squareRoot of -1");
+
+        Complex cubed = unit.power(3);
+        Main.close(cubed.real(), 0.0, "power 3 real");
+        Main.close(cubed.imaginary(), 0.0 - 1.0, "power 3 imaginary");
+        Complex back = cubed.power(0);
+        Main.close(back.real(), 1.0, "power 0");
+
+        Complex zero = Complex.zero();
+        Main.check(zero.isReal(), "zero is real");
+        Complex one = Complex.one();
+        Main.close(one.real(), 1.0, "one");
+        Complex realValue = Complex.fromReal(7.0);
+        Main.close(realValue.real(), 7.0, "fromReal");
+
+        Complex left = Complex.of(1.0, 2.0);
+        Complex right = Complex.of(3.0, 4.0);
+        Complex added = left + right;
+        Main.close(added.real(), 4.0, "operator add");
+        Complex subtracted = right - left;
+        Main.close(subtracted.real(), 2.0, "operator subtract");
+        Complex multiplied = left * right;
+        Main.close(multiplied.real(), 0.0 - 5.0, "operator multiply");
+        Complex divided = right / left;
+        Main.close(divided.real(), 2.2, "operator divide");
+        Main.check(left == Complex.of(1.0, 2.0), "operator equals");
+        Main.check(left != right, "operator not equals");
+
+        String text = value.toString();
+        Main.check(text.size() > 0, "toString");
+
+        Main.finish("linear_algebra_complex_0");
+    }
+}

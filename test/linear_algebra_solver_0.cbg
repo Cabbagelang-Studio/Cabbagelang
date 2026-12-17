@@ -1,0 +1,185 @@
+// MIT License
+//
+// Copyright (c) 2027 Cabbagelang Studio
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+package main;
+
+import "IO";
+import "Math";
+import "Math/LinearAlgebra/Vector";
+import "Math/LinearAlgebra/Matrix";
+import "Math/LinearAlgebra/Solver";
+
+class Main() {
+    static int fails = 0;
+
+    static void check(bool ok, String tag) {
+        if (!ok) {
+            IO.printLine("fail " + tag);
+            Main.fails = Main.fails + 1;
+        }
+    }
+
+    static void near(double actual, double expected, double tolerance, String tag) {
+        double gap = actual - expected;
+        if (gap < 0.0) gap = 0.0 - gap;
+        if (gap > tolerance) {
+            IO.printf("fail %s: got %f want %f\n", tag, actual, expected);
+            Main.fails = Main.fails + 1;
+        }
+    }
+
+    static void sameInt(int actual, int expected, String tag) {
+        if (actual != expected) {
+            IO.printf("fail %s: got %d want %d\n", tag, actual, expected);
+            Main.fails = Main.fails + 1;
+        }
+    }
+
+    static void finish(String name) {
+        if (Main.fails == 0) {
+            IO.printLine("PASS " + name);
+        } else {
+            IO.printf("FAILED %s %d\n", name, Main.fails);
+        }
+    }
+
+    static void symmetricPositive() {
+        Matrix a = Matrix.fromRows(Array.Array(
+            Array.Array(4.0, 1.0),
+            Array.Array(1.0, 3.0)
+        ));
+        Vector right = Vector.of(Array.Array(1.0, 2.0));
+        Main.check(Solver.isPositiveDefinite(a), "isPositiveDefinite");
+        Vector solution = Solver.solve(a, right);
+        Main.near(solution.get(0), 0.0909090909, 0.000001, "spd solve x");
+        Main.near(solution.get(1), 0.6363636364, 0.000001, "spd solve y");
+        Main.near(Solver.residual(a, solution, right), 0.0, 0.000001, "spd residual");
+        Main.near(Solver.determinant(a), 11.0, 0.000001, "determinant");
+        Main.near(Solver.logDeterminant(a), 2.3978952728, 0.000001, "logDeterminant");
+        Main.near(Solver.condition(a), 1.9387489088, 0.000001, "condition");
+        Main.sameInt(Solver.rank(a), 2, "rank");
+
+        Matrix inverse = Solver.inverse(a);
+        Main.near(inverse.get(0, 0), 0.2727272727, 0.000001, "inverse 00");
+        Main.near(inverse.get(0, 1), 0.0 - 0.0909090909, 0.000001, "inverse 01");
+        Main.near(inverse.get(1, 1), 0.3636363636, 0.000001, "inverse 11");
+
+        Matrix many = Matrix.zeros(2, 2);
+        many.set(0, 0, 1.0);
+        many.set(1, 0, 2.0);
+        many.set(0, 1, 4.0);
+        many.set(1, 1, 6.0);
+        Matrix solutions = Solver.solveMany(a, many);
+        Main.near(solutions.get(0, 0), 0.0909090909, 0.000001, "solveMany first x");
+        Main.near(solutions.get(0, 1), 0.5454545455, 0.000001, "solveMany second x");
+    }
+
+    static void general() {
+        Matrix a = Matrix.fromRows(Array.Array(
+            Array.Array(3.0, 1.0),
+            Array.Array(2.0, 4.0)
+        ));
+        Vector right = Vector.of(Array.Array(5.0, 6.0));
+        Main.check(!Solver.isPositiveDefinite(a), "general not positive definite");
+        Vector solution = Solver.solve(a, right);
+        Main.near(solution.get(0), 1.4, 0.000001, "general solve x");
+        Main.near(solution.get(1), 0.8, 0.000001, "general solve y");
+        Main.near(Solver.determinant(a), 10.0, 0.000001, "general determinant");
+    }
+
+    static void leastSquares() {
+        Matrix a = Matrix.fromRows(Array.Array(
+            Array.Array(1.0, 1.0),
+            Array.Array(1.0, 2.0),
+            Array.Array(1.0, 3.0),
+            Array.Array(1.0, 4.0)
+        ));
+        Vector right = Vector.of(Array.Array(1.0, 2.0, 4.0, 5.0));
+        Vector solution = Solver.leastSquares(a, right);
+        Main.near(solution.get(0), 0.0 - 0.5, 0.000001, "least squares offset");
+        Main.near(solution.get(1), 1.4, 0.000001, "least squares slope");
+
+        Matrix many = Matrix.zeros(4, 1);
+        many.set(0, 0, 1.0);
+        many.set(1, 0, 2.0);
+        many.set(2, 0, 4.0);
+        many.set(3, 0, 5.0);
+        Matrix solutions = Solver.leastSquaresMany(a, many);
+        Main.near(solutions.get(1, 0), 1.4, 0.000001, "leastSquaresMany slope");
+    }
+
+    static void rankDeficient() {
+        Matrix a = Matrix.fromRows(Array.Array(
+            Array.Array(1.0, 2.0),
+            Array.Array(2.0, 4.0),
+            Array.Array(3.0, 6.0)
+        ));
+        Main.sameInt(Solver.rank(a), 1, "deficient rank");
+        Main.check(Solver.condition(a) > 1000000000000.0, "deficient condition");
+
+        Matrix pseudo = Solver.pseudoInverse(a);
+        Matrix step = pseudo.multiply(a);
+        Matrix projector = a.multiply(step);
+        Main.check(projector.equals(a, 0.000001), "deficient A * pinv * A = A");
+
+        Matrix nullSpace = Solver.nullSpace(a);
+        Main.sameInt(nullSpace.columns(), 1, "null space columns");
+        Vector nullVector = nullSpace.column(0);
+        Main.near(nullVector.norm(), 1.0, 0.000001, "null vector norm");
+        Vector mapped = a.multiplyVector(nullVector);
+        Main.near(mapped.norm(), 0.0, 0.000001, "null vector maps to zero");
+    }
+
+    static void underdetermined() {
+        Matrix a = Matrix.fromRows(Array.Array(
+            Array.Array(1.0, 0.0, 1.0),
+            Array.Array(0.0, 1.0, 1.0)
+        ));
+        Vector right = Vector.of(Array.Array(1.0, 2.0));
+        Vector solution = Solver.minimumNorm(a, right);
+        Main.near(solution.get(0), 0.0, 0.000001, "minimum norm x");
+        Main.near(solution.get(1), 1.0, 0.000001, "minimum norm y");
+        Main.near(solution.get(2), 1.0, 0.000001, "minimum norm z");
+        Main.near(Solver.residual(a, solution, right), 0.0, 0.000001, "minimum norm residual");
+    }
+
+    static void squareInverse() {
+        Matrix a = Matrix.fromRows(Array.Array(
+            Array.Array(2.0, 0.0),
+            Array.Array(0.0, 4.0)
+        ));
+        Matrix inverse = Solver.inverse(a);
+        Main.near(inverse.get(0, 0), 0.5, 0.000001, "diagonal inverse 00");
+        Main.near(inverse.get(1, 1), 0.25, 0.000001, "diagonal inverse 11");
+        Main.near(Solver.condition(a), 2.0, 0.000001, "diagonal condition");
+        Main.near(Solver.logDeterminant(a), 2.0794415417, 0.000001, "diagonal logDeterminant");
+    }
+
+    static void main() {
+        Main.symmetricPositive();
+        Main.general();
+        Main.leastSquares();
+        Main.rankDeficient();
+        Main.underdetermined();
+        Main.squareInverse();
+        Main.finish("linear_algebra_solver_0");
+    }
+}

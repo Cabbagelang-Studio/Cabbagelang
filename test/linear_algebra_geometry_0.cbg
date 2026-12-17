@@ -1,0 +1,199 @@
+// MIT License
+//
+// Copyright (c) 2027 Cabbagelang Studio
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+package main;
+
+import "IO";
+import "Math";
+import "Math/LinearAlgebra/Vector";
+import "Math/LinearAlgebra/Matrix";
+import "Math/LinearAlgebra/Geometry";
+
+class Main() {
+    static int fails = 0;
+
+    static void check(bool ok, String tag) {
+        if (!ok) {
+            IO.printLine("fail " + tag);
+            Main.fails = Main.fails + 1;
+        }
+    }
+
+    static void near(double actual, double expected, double tolerance, String tag) {
+        double gap = actual - expected;
+        if (gap < 0.0) gap = 0.0 - gap;
+        if (gap > tolerance) {
+            IO.printf("fail %s: got %f want %f\n", tag, actual, expected);
+            Main.fails = Main.fails + 1;
+        }
+    }
+
+    static void sameInt(int actual, int expected, String tag) {
+        if (actual != expected) {
+            IO.printf("fail %s: got %d want %d\n", tag, actual, expected);
+            Main.fails = Main.fails + 1;
+        }
+    }
+
+    static void finish(String name) {
+        if (Main.fails == 0) {
+            IO.printLine("PASS " + name);
+        } else {
+            IO.printf("FAILED %s %d\n", name, Main.fails);
+        }
+    }
+
+    static void quaternion() {
+        Vector axis = Vector.of(Array.Array(0.0, 0.0, 1.0));
+        Quaternion quarter = Quaternion.fromAxisAngle(axis, Math.Pi / 2.0);
+        Main.near(quarter.w(), 0.7071067812, 0.000001, "quaternion w");
+        Main.near(quarter.z(), 0.7071067812, 0.000001, "quaternion z");
+        Main.near(quarter.norm(), 1.0, 0.000001, "quaternion norm");
+
+        Vector direction = Vector.of(Array.Array(1.0, 0.0, 0.0));
+        Vector rotated = quarter.rotate(direction);
+        Main.near(rotated.get(0), 0.0, 0.000001, "rotate x");
+        Main.near(rotated.get(1), 1.0, 0.000001, "rotate y");
+
+        Quaternion squared = quarter.multiply(quarter);
+        Main.near(squared.w(), 0.0, 0.000001, "square w");
+        Main.near(squared.z(), 1.0, 0.000001, "square z");
+
+        Quaternion identity = Quaternion.identity();
+        Main.near(identity.w(), 1.0, 0.000001, "identity w");
+        Quaternion conjugated = quarter.conjugate();
+        Main.near(conjugated.z(), 0.0 - 0.7071067812, 0.000001, "conjugate z");
+        Quaternion inverted = quarter.inverse();
+        Quaternion unity = inverted.multiply(quarter);
+        Main.near(unity.w(), 1.0, 0.000001, "inverse product w");
+        Main.near(quarter.dot(quarter), 1.0, 0.000001, "dot");
+
+        Quaternion half = Quaternion.fromAxisAngle(axis, Math.Pi / 4.0);
+        Quaternion middle = identity.slerp(quarter, 0.5);
+        Main.near(middle.w(), half.w(), 0.000001, "slerp w");
+        Main.near(middle.z(), half.z(), 0.000001, "slerp z");
+
+        Matrix rotation = quarter.toRotationMatrix();
+        Main.near(rotation.get(0, 0), 0.0, 0.000001, "rotation 00");
+        Main.near(rotation.get(1, 0), 1.0, 0.000001, "rotation 10");
+        Quaternion recovered = Quaternion.fromRotationMatrix(rotation);
+        Main.near(recovered.w(), quarter.w(), 0.000001, "round trip w");
+        Main.near(recovered.z(), quarter.z(), 0.000001, "round trip z");
+
+        Quaternion euler = Quaternion.fromEuler(0.0, 0.0, Math.Pi / 2.0);
+        Main.near(euler.w(), quarter.w(), 0.000001, "euler w");
+
+        String text = quarter.toString();
+        Main.check(text.size() > 0, "quaternion toString");
+    }
+
+    static void transform() {
+        Vector offset = Vector.of(Array.Array(1.0, 2.0, 3.0));
+        Transform translation = Transform.fromTranslation(offset);
+        Vector point = Vector.of(Array.Array(1.0, 1.0, 1.0));
+        Vector moved = translation.apply(point);
+        Main.near(moved.get(0), 2.0, 0.000001, "translate x");
+        Main.near(moved.get(2), 4.0, 0.000001, "translate z");
+
+        Vector direction = Vector.of(Array.Array(1.0, 0.0, 0.0));
+        Vector shiftedDirection = translation.applyDirection(direction);
+        Main.near(shiftedDirection.get(0), 1.0, 0.000001, "direction unchanged");
+
+        Transform back = translation.inverse();
+        Vector restored = back.apply(moved);
+        Main.near(restored.get(1), 1.0, 0.000001, "inverse translation");
+
+        Vector axis = Vector.of(Array.Array(0.0, 0.0, 1.0));
+        Transform turn = Transform.fromAxisAngle(axis, Math.Pi / 2.0);
+        Transform combined = translation.compose(turn);
+        Vector corner = Vector.of(Array.Array(1.0, 0.0, 0.0));
+        Vector walked = combined.apply(corner);
+        Main.near(walked.get(0), 1.0, 0.000001, "compose x");
+        Main.near(walked.get(1), 3.0, 0.000001, "compose y");
+        Main.near(walked.get(2), 3.0, 0.000001, "compose z");
+
+        Matrix matrix = combined.toMatrix();
+        Main.sameInt(matrix.rows(), 4, "matrix rows");
+        Main.sameInt(matrix.columns(), 4, "matrix columns");
+        Main.near(matrix.get(0, 3), 1.0, 0.000001, "matrix translation x");
+        Transform fromMatrix = Transform.fromMatrix(matrix);
+        Vector same = fromMatrix.apply(corner);
+        Main.near(same.get(1), 3.0, 0.000001, "matrix round trip");
+
+        Quaternion recovered = combined.toQuaternion();
+        Quaternion turnValue = turn.toQuaternion();
+        Main.near(recovered.w(), turnValue.w(), 0.000001, "toQuaternion");
+
+        Transform identity = Transform.identity();
+        Vector untouched = identity.apply(corner);
+        Main.near(untouched.get(0), 1.0, 0.000001, "identity apply");
+        String text = combined.toString();
+        Main.check(text.size() > 0, "transform toString");
+    }
+
+    static void plane() {
+        Vector normal = Vector.of(Array.Array(0.0, 0.0, 1.0));
+        Plane plane = Plane.of(normal, 0.0 - 2.0);
+        Main.near(plane.offset(), 0.0 - 2.0, 0.000001, "plane offset");
+        Vector planeNormal = plane.normal();
+        Main.near(planeNormal.get(2), 1.0, 0.000001, "plane normal");
+
+        Vector point = Vector.of(Array.Array(1.0, 0.0, 2.0));
+        Main.near(plane.signedDistance(point), 0.0, 0.000001, "plane on plane");
+        Main.near(plane.distance(point), 0.0, 0.000001, "plane distance zero");
+
+        Vector lifted = Vector.of(Array.Array(1.0, 0.0, 5.0));
+        Main.near(plane.signedDistance(lifted), 3.0, 0.000001, "plane signed distance");
+        Vector projected = plane.project(lifted);
+        Main.near(projected.get(2), 2.0, 0.000001, "plane projection");
+        Main.near(projected.get(0), 1.0, 0.000001, "plane projection x");
+
+        Vector through = Vector.of(Array.Array(0.0, 0.0, 2.0));
+        Plane same = Plane.throughPoint(through, normal);
+        Main.near(same.offset(), 0.0 - 2.0, 0.000001, "throughPoint offset");
+
+        Plane flipped = plane.flip();
+        Main.near(flipped.offset(), 2.0, 0.000001, "flip offset");
+
+        Vector first = Vector.of(Array.Array(0.0, 0.0, 2.0));
+        Vector second = Vector.of(Array.Array(1.0, 0.0, 2.0));
+        Vector third = Vector.of(Array.Array(0.0, 1.0, 2.0));
+        Plane spanned = Plane.throughPoints(first, second, third);
+        Vector spannedNormal = spanned.normal();
+        Main.near(Math.abs(spannedNormal.get(2)), 1.0, 0.000001, "throughPoints normal");
+
+        Vector origin = Vector.of(Array.Array(0.0, 0.0, 0.0));
+        Vector ray = Vector.of(Array.Array(0.0, 0.0, 1.0));
+        Vector hit = plane.intersectLine(origin, ray);
+        Main.near(hit.get(2), 2.0, 0.000001, "intersect z");
+        Main.near(hit.get(0), 0.0, 0.000001, "intersect x");
+
+        String text = plane.toString();
+        Main.check(text.size() > 0, "plane toString");
+    }
+
+    static void main() {
+        Main.quaternion();
+        Main.transform();
+        Main.plane();
+        Main.finish("linear_algebra_geometry_0");
+    }
+}

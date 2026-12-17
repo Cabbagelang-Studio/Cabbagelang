@@ -1,0 +1,209 @@
+// MIT License
+//
+// Copyright (c) 2027 Cabbagelang Studio
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+package cbg_linalg;
+
+import "Math";
+import "Math/LinearAlgebra/Vector";
+import "Math/LinearAlgebra/Matrix";
+import "Math/LinearAlgebra/Decomposition";
+
+// High level entry points that pick an algorithm from the shape and the
+// structure of the matrix, mirroring what linalg.solve and friends do.
+class Solver() {
+
+    // Solves A x = b, choosing Cholesky for symmetric positive definite input
+    // and partial pivoting LU otherwise. Non square systems are handed over to
+    // the least squares solver.
+    static Vector solve(Matrix coefficient, Vector right) {
+        if (coefficient == null) throw new NullPointerException("Solver.solve: the matrix is null");
+        if (right == null) throw new NullPointerException("Solver.solve: the right hand side is null");
+        if (!coefficient.isSquare()) return Solver.leastSquares(coefficient, right);
+        if (right.size() != coefficient.rows())
+            throw new ArgumentException("Solver.solve: the dimensions differ");
+        Cholesky fast = Cholesky.attempt(coefficient);
+        if (fast != null) return fast.solve(right);
+        LU general = LU.of(coefficient);
+        return general.solve(right);
+    }
+
+    static Matrix solveMany(Matrix coefficient, Matrix right) {
+        if (coefficient == null) throw new NullPointerException("Solver.solveMany: the matrix is null");
+        if (right == null) throw new NullPointerException("Solver.solveMany: the right hand side is null");
+        if (!coefficient.isSquare())
+            throw new ArgumentException("Solver.solveMany: the matrix must be square");
+        if (right.rows() != coefficient.rows())
+            throw new ArgumentException("Solver.solveMany: the dimensions differ");
+        Cholesky fast = Cholesky.attempt(coefficient);
+        if (fast != null) return fast.solveMany(right);
+        LU general = LU.of(coefficient);
+        return general.solveMany(right);
+    }
+
+    // Minimum norm least squares solution of A x = b for any shape.
+    static Vector leastSquares(Matrix coefficient, Vector right) {
+        if (coefficient == null) throw new NullPointerException("Solver.leastSquares: the matrix is null");
+        if (right == null) throw new NullPointerException("Solver.leastSquares: the right hand side is null");
+        if (right.size() != coefficient.rows())
+            throw new ArgumentException("Solver.leastSquares: the dimensions differ");
+        if (coefficient.rows() >= coefficient.columns()) {
+            QR orthogonalPath = QR.of(coefficient);
+            Matrix triangular = orthogonalPath.triangularMatrix();
+            double scale = triangular.maxAbs();
+            if (scale == 0.0) scale = 1.0;
+            bool usable = true;
+            int index = 0;
+            while (index < coefficient.columns()) {
+                if (Math.abs(triangular.get(index, index)) <= 1e-12 * scale) usable = false;
+                index = index + 1;
+            }
+            if (usable) return orthogonalPath.solve(right);
+        }
+        SVD spectralPath = SVD.of(coefficient);
+        return spectralPath.solve(right);
+    }
+
+    static Matrix leastSquaresMany(Matrix coefficient, Matrix right) {
+        if (coefficient == null) throw new NullPointerException("Solver.leastSquaresMany: the matrix is null");
+        if (right == null) throw new NullPointerException("Solver.leastSquaresMany: the right hand side is null");
+        if (right.rows() != coefficient.rows())
+            throw new ArgumentException("Solver.leastSquaresMany: the dimensions differ");
+        Matrix result = new Matrix(coefficient.columns(), right.columns(), 0);
+        int column = 0;
+        while (column < right.columns()) {
+            Vector target = right.column(column);
+            Vector solved = Solver.leastSquares(coefficient, target);
+            int row = 0;
+            while (row < solved.size()) {
+                result.set(row, column, solved.get(row));
+                row = row + 1;
+            }
+            column = column + 1;
+        }
+        return result;
+    }
+
+    // Inverse of a square matrix through LU with partial pivoting.
+    static Matrix inverse(Matrix source) {
+        if (source == null) throw new NullPointerException("Solver.inverse: the matrix is null");
+        if (!source.isSquare()) throw new ArgumentException("Solver.inverse: the matrix must be square");
+        Cholesky fast = Cholesky.attempt(source);
+        if (fast != null) return fast.inverse();
+        LU general = LU.of(source);
+        if (general.isSingular())
+            throw new ArithmeticException("Solver.inverse: the matrix is singular");
+        return general.inverse();
+    }
+
+    // Moore-Penrose pseudo inverse, defined for every shape and rank.
+    static Matrix pseudoInverse(Matrix source) {
+        if (source == null) throw new NullPointerException("Solver.pseudoInverse: the matrix is null");
+        SVD factorization = SVD.of(source);
+        return factorization.pseudoInverse();
+    }
+
+    static int rank(Matrix source) {
+        if (source == null) throw new NullPointerException("Solver.rank: the matrix is null");
+        SVD factorization = SVD.of(source);
+        return factorization.rank();
+    }
+
+    static double condition(Matrix source) {
+        if (source == null) throw new NullPointerException("Solver.condition: the matrix is null");
+        SVD factorization = SVD.of(source);
+        return factorization.condition();
+    }
+
+    static double determinant(Matrix source) {
+        if (source == null) throw new NullPointerException("Solver.determinant: the matrix is null");
+        if (!source.isSquare()) throw new ArgumentException("Solver.determinant: the matrix must be square");
+        Cholesky fast = Cholesky.attempt(source);
+        if (fast != null) return fast.determinant();
+        LU general = LU.of(source);
+        return general.determinant();
+    }
+
+    static double logDeterminant(Matrix source) {
+        if (source == null) throw new NullPointerException("Solver.logDeterminant: the matrix is null");
+        if (!source.isSquare()) throw new ArgumentException("Solver.logDeterminant: the matrix must be square");
+        LU general = LU.of(source);
+        return general.logAbsDeterminant();
+    }
+
+    static bool isPositiveDefinite(Matrix source) {
+        if (source == null) throw new NullPointerException("Solver.isPositiveDefinite: the matrix is null");
+        Cholesky fast = Cholesky.attempt(source);
+        return fast != null;
+    }
+
+    // Orthonormal basis of the null space, returned as columns. The result has
+    // zero columns when the matrix has full column rank.
+    static Matrix nullSpace(Matrix source) {
+        if (source == null) throw new NullPointerException("Solver.nullSpace: the matrix is null");
+        SVD factorization = SVD.of(source);
+        Vector values = factorization.singularValues();
+        Matrix right = factorization.rightMatrix();
+        double scale = 0.0;
+        if (values.size() > 0) scale = values.get(0);
+        double limit = 0.0;
+        if (scale > 0.0) limit = (double)values.size() * 2.220446049250313e-16 * scale;
+        Array keep = Array.Array();
+        int index = 0;
+        while (index < values.size()) {
+            if (values.get(index) <= limit) keep.push_back(index);
+            index = index + 1;
+        }
+        Matrix result = new Matrix(source.columns(), keep.size(), 0);
+        index = 0;
+        while (index < keep.size()) {
+            int column = (int)keep[index];
+            int row = 0;
+            while (row < source.columns()) {
+                result.set(row, index, right.get(row, column));
+                row = row + 1;
+            }
+            index = index + 1;
+        }
+        return result;
+    }
+
+    // Solution of minimal Euclidean norm for underdetermined or rank deficient
+    // systems.
+    static Vector minimumNorm(Matrix coefficient, Vector right) {
+        if (coefficient == null) throw new NullPointerException("Solver.minimumNorm: the matrix is null");
+        if (right == null) throw new NullPointerException("Solver.minimumNorm: the right hand side is null");
+        if (right.size() != coefficient.rows())
+            throw new ArgumentException("Solver.minimumNorm: the dimensions differ");
+        SVD factorization = SVD.of(coefficient);
+        return factorization.solve(right);
+    }
+
+    // Residual 2-norm of the pair, handy to verify a solution.
+    static double residual(Matrix coefficient, Vector solution, Vector right) {
+        if (coefficient == null) throw new NullPointerException("Solver.residual: the matrix is null");
+        if (solution == null) throw new NullPointerException("Solver.residual: the solution is null");
+        if (right == null) throw new NullPointerException("Solver.residual: the right hand side is null");
+        Vector applied = coefficient * solution;
+        Vector difference = applied - right;
+        return difference.norm();
+    }
+}

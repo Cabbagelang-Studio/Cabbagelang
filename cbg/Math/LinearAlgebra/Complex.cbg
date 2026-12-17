@@ -1,0 +1,206 @@
+// MIT License
+//
+// Copyright (c) 2027 Cabbagelang Studio
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+package cbg_linalg;
+
+import "Math";
+import "IO";
+
+// A double precision complex number, used for eigenvalues and eigenvectors of
+// real matrices with complex spectra.
+class Complex() {
+
+    private double realPart;
+
+    private double imaginaryPart;
+
+    static Complex of(double real, double imaginary) {
+        Complex result = new Complex();
+        result.realPart = real;
+        result.imaginaryPart = imaginary;
+        return result;
+    }
+
+    static Complex fromReal(double value) {
+        Complex result = new Complex();
+        result.realPart = value;
+        result.imaginaryPart = 0.0;
+        return result;
+    }
+
+    static Complex zero() {
+        Complex result = new Complex();
+        result.realPart = 0.0;
+        result.imaginaryPart = 0.0;
+        return result;
+    }
+
+    static Complex one() {
+        Complex result = new Complex();
+        result.realPart = 1.0;
+        result.imaginaryPart = 0.0;
+        return result;
+    }
+
+    static Complex imaginaryUnit() {
+        Complex result = new Complex();
+        result.realPart = 0.0;
+        result.imaginaryPart = 1.0;
+        return result;
+    }
+
+    double real() {
+        return self.realPart;
+    }
+
+    double imaginary() {
+        return self.imaginaryPart;
+    }
+
+    bool isReal() {
+        return self.imaginaryPart == 0.0;
+    }
+
+    double magnitude() {
+        return Math.sqrt(self.realPart * self.realPart + self.imaginaryPart * self.imaginaryPart);
+    }
+
+    double squaredMagnitude() {
+        return self.realPart * self.realPart + self.imaginaryPart * self.imaginaryPart;
+    }
+
+    // Argument in radians, in (-pi, pi].
+    double argument() {
+        return Math.atan2(self.imaginaryPart, self.realPart);
+    }
+
+    Complex conjugate() {
+        return Complex.of(self.realPart, 0.0 - self.imaginaryPart);
+    }
+
+    Complex add(Complex other) {
+        if (other == null) throw new NullPointerException("Complex.add: the operand is null");
+        return Complex.of(self.realPart + other.realPart, self.imaginaryPart + other.imaginaryPart);
+    }
+
+    Complex subtract(Complex other) {
+        if (other == null) throw new NullPointerException("Complex.subtract: the operand is null");
+        return Complex.of(self.realPart - other.realPart, self.imaginaryPart - other.imaginaryPart);
+    }
+
+    Complex multiply(Complex other) {
+        if (other == null) throw new NullPointerException("Complex.multiply: the operand is null");
+        double real = self.realPart * other.realPart - self.imaginaryPart * other.imaginaryPart;
+        double imaginary = self.realPart * other.imaginaryPart + self.imaginaryPart * other.realPart;
+        return Complex.of(real, imaginary);
+    }
+
+    Complex divide(Complex other) {
+        if (other == null) throw new NullPointerException("Complex.divide: the operand is null");
+        double denominator = other.realPart * other.realPart + other.imaginaryPart * other.imaginaryPart;
+        if (denominator == 0.0) throw new ArithmeticException("Complex.divide: division by zero");
+        double real = (self.realPart * other.realPart + self.imaginaryPart * other.imaginaryPart) / denominator;
+        double imaginary = (self.imaginaryPart * other.realPart - self.realPart * other.imaginaryPart) / denominator;
+        return Complex.of(real, imaginary);
+    }
+
+    Complex scale(double factor) {
+        return Complex.of(self.realPart * factor, self.imaginaryPart * factor);
+    }
+
+    Complex negate() {
+        return Complex.of(0.0 - self.realPart, 0.0 - self.imaginaryPart);
+    }
+
+    Complex reciprocal() {
+        Complex unity = Complex.one();
+        Complex result = unity.divide(self);
+        return result;
+    }
+
+    Complex squareRoot() {
+        double magnitude = self.magnitude();
+        double real = Math.sqrt(0.5 * (magnitude + self.realPart));
+        double imaginary = Math.sqrt(0.5 * (magnitude - self.realPart));
+        if (self.imaginaryPart < 0.0) imaginary = 0.0 - imaginary;
+        return Complex.of(real, imaginary);
+    }
+
+    Complex power(int exponent) {
+        Complex result = Complex.one();
+        int step = 0;
+        if (exponent < 0) {
+            Complex base = self.reciprocal();
+            while (step < 0 - exponent) {
+                result = result.multiply(base);
+                step = step + 1;
+            }
+        } else {
+            while (step < exponent) {
+                result = result.multiply(self);
+                step = step + 1;
+            }
+        }
+        return result;
+    }
+
+    bool equals(Complex other, double tolerance) {
+        if (other == null) return false;
+        Complex difference = self.subtract(other);
+        double distance = difference.magnitude();
+        return distance <= tolerance;
+    }
+
+    bool operator==(Complex other) {
+        if (other == null) return false;
+        return self.realPart == other.realPart && self.imaginaryPart == other.imaginaryPart;
+    }
+
+    bool operator!=(Complex other) {
+        if (other == null) return true;
+        return self.realPart != other.realPart || self.imaginaryPart != other.imaginaryPart;
+    }
+
+    Complex operator+(Complex other) {
+        return self.add(other);
+    }
+
+    Complex operator-(Complex other, int flag) {
+        return self.subtract(other);
+    }
+
+    Complex operator*(Complex other) {
+        return self.multiply(other);
+    }
+
+    Complex operator/(Complex other, int flag) {
+        return self.divide(other);
+    }
+
+    String toString() {
+        if (self.imaginaryPart == 0.0) return IO.strPrintf("%.4f", self.realPart);
+        String sign = self.imaginaryPart < 0.0 ? "-" : "+";
+        String realText = IO.strPrintf("%.4f", self.realPart);
+        String imaginaryText = IO.strPrintf("%.4f", Math.abs(self.imaginaryPart));
+        return realText + " " + sign + " " + imaginaryText + "i";
+    }
+}

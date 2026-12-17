@@ -1,0 +1,120 @@
+// Tests for the LinearAlgebra facade in Math/LinearAlgebra.
+
+package main;
+
+import "IO";
+import "Math";
+import "Math/LinearAlgebra";
+
+class Main() {
+    static int fails = 0;
+
+    static void check(bool ok, String tag) {
+        if (!ok) {
+            IO.printLine("fail " + tag);
+            Main.fails = Main.fails + 1;
+        }
+    }
+
+    static void near(double actual, double expected, double tolerance, String tag) {
+        double gap = actual - expected;
+        if (gap < 0.0) gap = 0.0 - gap;
+        if (gap > tolerance) {
+            IO.printf("fail %s: got %f want %f\n", tag, actual, expected);
+            Main.fails = Main.fails + 1;
+        }
+    }
+
+    static void sameInt(int actual, int expected, String tag) {
+        if (actual != expected) {
+            IO.printf("fail %s: got %d want %d\n", tag, actual, expected);
+            Main.fails = Main.fails + 1;
+        }
+    }
+
+    static void finish(String name) {
+        if (Main.fails == 0) {
+            IO.printLine("PASS " + name);
+        } else {
+            IO.printf("FAILED %s %d\n", name, Main.fails);
+        }
+    }
+
+    static void main() {
+        Main.check(LinearAlgebra.version() == "1.0.0", "version");
+
+        Matrix zeros = LinearAlgebra.zeros(2, 3);
+        Main.sameInt(zeros.rows(), 2, "zeros rows");
+        Main.sameInt(zeros.columns(), 3, "zeros columns");
+        Matrix ones = LinearAlgebra.ones(3, 3);
+        Main.near(ones.sum(), 9.0, 0.000001, "ones sum");
+        Matrix identity = LinearAlgebra.identity(4);
+        Main.near(identity.trace(), 4.0, 0.000001, "identity trace");
+
+        Vector vector = LinearAlgebra.vector(Array.Array(3.0, 4.0));
+        Main.near(LinearAlgebra.length(vector), 5.0, 0.000001, "length");
+        Vector other = LinearAlgebra.vector(Array.Array(1.0, 0.0));
+        Main.near(LinearAlgebra.cosine(vector, other), 0.6, 0.000001, "cosine");
+        Main.near(LinearAlgebra.angle(vector, other), 0.9272952180, 0.000001, "angle");
+
+        Matrix matrix = LinearAlgebra.matrix(Array.Array(
+            Array.Array(4.0, 1.0),
+            Array.Array(1.0, 3.0)
+        ));
+        Main.near(LinearAlgebra.determinant(matrix), 11.0, 0.000001, "determinant");
+        Main.near(LinearAlgebra.condition(matrix), 1.9387489088, 0.000001, "condition");
+        Main.sameInt(LinearAlgebra.rank(matrix), 2, "rank");
+
+        Vector right = LinearAlgebra.vector(Array.Array(1.0, 2.0));
+        Vector solution = LinearAlgebra.solve(matrix, right);
+        Main.near(solution.get(0), 0.0909090909, 0.000001, "solve x");
+        Main.near(solution.get(1), 0.6363636364, 0.000001, "solve y");
+
+        Matrix inverse = LinearAlgebra.inverse(matrix);
+        Main.near(inverse.get(0, 0), 0.2727272727, 0.000001, "inverse 00");
+        Matrix pseudo = LinearAlgebra.pseudoInverse(matrix);
+        Matrix product = matrix.multiply(pseudo);
+        Main.check(product.equals(LinearAlgebra.identity(2), 0.000001), "pseudoInverse product");
+
+        LU lu = LinearAlgebra.lu(matrix);
+        Main.near(lu.determinant(), 11.0, 0.000001, "facade lu");
+        QR qr = LinearAlgebra.qr(matrix);
+        Matrix orthogonal = qr.orthogonalMatrix();
+        Matrix transposed = orthogonal.transpose();
+        Matrix gram = transposed.multiply(orthogonal);
+        Main.check(gram.equals(LinearAlgebra.identity(2), 0.000001), "facade qr");
+        Cholesky cholesky = LinearAlgebra.cholesky(matrix);
+        Main.near(cholesky.determinant(), 11.0, 0.000001, "facade cholesky");
+        SVD svd = LinearAlgebra.svd(matrix);
+        Vector values = svd.singularValues();
+        Main.near(values.get(0), 4.6180339887, 0.000001, "facade svd first");
+        Main.near(values.get(1), 2.3819660113, 0.000001, "facade svd second");
+
+        SymmetricEigen symmetric = LinearAlgebra.symmetricEigen(matrix);
+        Vector eigenvalues = symmetric.eigenvalues();
+        Main.near(eigenvalues.get(0), 4.6180339887, 0.000001, "facade symmetric first");
+        Schur schur = LinearAlgebra.schur(matrix);
+        Main.sameInt(schur.size(), 2, "facade schur size");
+        Eigen eigen = LinearAlgebra.eigen(matrix);
+        Vector realValues = eigen.realValues();
+        Main.near(realValues.get(0), 4.6180339887, 0.000001, "facade eigen first");
+
+        SparseMatrix sparse = LinearAlgebra.sparse(matrix);
+        Main.sameInt(sparse.nonZeros(), 4, "facade sparse entries");
+        Matrix packed = sparse.toDense();
+        Main.check(packed.equals(matrix, 0.000001), "facade sparse dense");
+
+        Matrix tall = LinearAlgebra.matrix(Array.Array(
+            Array.Array(1.0, 1.0),
+            Array.Array(1.0, 2.0),
+            Array.Array(1.0, 3.0),
+            Array.Array(1.0, 4.0)
+        ));
+        Vector observed = LinearAlgebra.vector(Array.Array(1.0, 2.0, 4.0, 5.0));
+        Vector fitted = LinearAlgebra.leastSquares(tall, observed);
+        Main.near(fitted.get(0), 0.0 - 0.5, 0.000001, "facade leastSquares offset");
+        Main.near(fitted.get(1), 1.4, 0.000001, "facade leastSquares slope");
+
+        Main.finish("facade_test");
+    }
+}

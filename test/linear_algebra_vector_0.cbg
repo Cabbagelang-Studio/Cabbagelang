@@ -1,0 +1,189 @@
+// MIT License
+//
+// Copyright (c) 2027 Cabbagelang Studio
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+package main;
+
+import "IO";
+import "Math";
+import "Math/LinearAlgebra/Vector";
+
+class Main() {
+    static int fails = 0;
+
+    static void check(bool ok, String tag) {
+        if (!ok) {
+            IO.printLine("fail " + tag);
+            Main.fails = Main.fails + 1;
+        }
+    }
+
+    static void close(double actual, double expected, String tag) {
+        double gap = actual - expected;
+        if (gap < 0.0) gap = 0.0 - gap;
+        if (gap > 0.000001) {
+            IO.printf("fail %s: got %f want %f\n", tag, actual, expected);
+            Main.fails = Main.fails + 1;
+        }
+    }
+
+    static void sameInt(int actual, int expected, String tag) {
+        if (actual != expected) {
+            IO.printf("fail %s: got %d want %d\n", tag, actual, expected);
+            Main.fails = Main.fails + 1;
+        }
+    }
+
+    static void finish(String name) {
+        if (Main.fails == 0) {
+            IO.printLine("PASS " + name);
+        } else {
+            IO.printf("FAILED %s %d\n", name, Main.fails);
+        }
+    }
+
+    static void main() {
+        Vector a = Vector.of(Array.Array(1.0, 2.0, 3.0));
+        Vector b = Vector.of(Array.Array(4.0, 5.0, 6.0));
+        Main.sameInt(a.size(), 3, "size");
+        Main.close(a.get(2), 3.0, "get");
+        Main.close(a.sum(), 6.0, "sum");
+        Main.close(a.product(), 6.0, "product");
+        Main.close(a.mean(), 2.0, "mean");
+        Main.close(a.norm(), 3.7416573868, "norm");
+        Main.close(a.maximum(), 3.0, "maximum");
+        Main.close(a.minimum(), 1.0, "minimum");
+        Main.sameInt(a.argmax(), 2, "argmax");
+        Main.sameInt(a.argmin(), 0, "argmin");
+        Main.close(a.maxAbs(), 3.0, "maxAbs");
+        Main.close(a.dot(b), 32.0, "dot");
+
+        Vector total = a.add(b);
+        Main.close(total.get(0), 5.0, "add");
+        Vector difference = b.subtract(a);
+        Main.close(difference.get(2), 3.0, "subtract");
+        Vector scaled = a.scale(2.0);
+        Main.close(scaled.get(1), 4.0, "scale");
+        Vector negated = a.negate();
+        Main.close(negated.get(0), 0.0 - 1.0, "negate");
+        Vector halved = a.divide(2.0);
+        Main.close(halved.get(1), 1.0, "divide");
+        Vector product = a.hadamard(b);
+        Main.close(product.get(0), 4.0, "hadamard");
+
+        Vector summed = a + b;
+        Main.close(summed.get(1), 7.0, "operator add");
+        Vector removed = b - a;
+        Main.close(removed.get(0), 3.0, "operator subtract");
+        Vector times = a * 3.0;
+        Main.close(times.get(0), 3.0, "operator scale");
+        Vector divided = b / 2.0;
+        Main.close(divided.get(2), 3.0, "operator divide");
+
+        Vector first = Vector.of(Array.Array(1.0, 0.0, 0.0));
+        Vector second = Vector.of(Array.Array(0.0, 1.0, 0.0));
+        Vector third = Vector.of(Array.Array(0.0, 0.0, 1.0));
+        Vector crossed = first.cross(second);
+        Main.close(crossed.get(0), 0.0, "cross x");
+        Main.close(crossed.get(1), 0.0, "cross y");
+        Main.close(crossed.get(2), 1.0, "cross z");
+        Main.close(first.distance(second), 1.4142135624, "distance");
+        Main.close(first.angle(second), Math.Pi / 2.0, "angle");
+        Vector unit = Vector.of(Array.Array(3.0, 4.0));
+        Vector scaledUnit = unit.normalized();
+        Main.close(scaledUnit.norm(), 1.0, "normalized norm");
+        Main.close(scaledUnit.get(0), 0.6, "normalized value");
+        Main.close(unit.normInf(), 4.0, "normInf");
+
+        Vector zeros = Vector.zeros(4);
+        Main.check(zeros.isZero(0.0), "zeros isZero");
+        Vector ones = Vector.ones(3);
+        Main.close(ones.get(2), 1.0, "ones");
+        Vector filled = Vector.filled(2, 7.5);
+        Main.close(filled.get(1), 7.5, "filled");
+        Vector sequence = Vector.sequence(4);
+        Main.close(sequence.get(3), 3.0, "sequence");
+        Vector spaced = Vector.linspace(0.0, 1.0, 5);
+        Main.close(spaced.get(4), 1.0, "linspace end");
+        Main.close(spaced.get(2), 0.5, "linspace middle");
+        Vector picked = Vector.basis(3, 1);
+        Main.close(picked.get(1), 1.0, "basis");
+        Main.check(picked.isFinite(), "isFinite");
+
+        Vector slice = Vector.of(Array.Array(1.0, 2.0, 3.0, 4.0, 5.0));
+        Vector part = slice.slice(1, 4);
+        Main.sameInt(part.size(), 3, "slice size");
+        Main.close(part.get(0), 2.0, "slice first");
+        Vector joined = part.concat(Vector.of(Array.Array(9.0, 8.0)));
+        Main.sameInt(joined.size(), 5, "concat size");
+        Main.close(joined.get(4), 8.0, "concat last");
+        Vector reversed = joined.reversed();
+        Main.close(reversed.get(0), 8.0, "reversed");
+
+        Vector unsorted = Vector.of(Array.Array(3.0, 1.0, 2.0));
+        unsorted.sortAscending();
+        Main.close(unsorted.get(0), 1.0, "sort first");
+        Main.close(unsorted.get(2), 3.0, "sort last");
+
+        Vector mixed = Vector.of(Array.Array(-2.0, 4.0, -6.0));
+        Vector absolute = mixed.mapAbs();
+        Main.close(absolute.get(2), 6.0, "mapAbs");
+        Vector roots = Vector.of(Array.Array(4.0, 9.0));
+        Vector squaredRoot = roots.mapSqrt();
+        Main.close(squaredRoot.get(1), 3.0, "mapSqrt");
+        Vector exponential = Vector.of(Array.Array(0.0, 1.0));
+        Vector exponented = exponential.mapExp();
+        Main.close(exponented.get(0), 1.0, "mapExp");
+        Vector toSquare = Vector.of(Array.Array(2.0, 3.0));
+        Vector squared = toSquare.mapPow(2.0);
+        Main.close(squared.get(1), 9.0, "mapPow");
+        Vector wide = Vector.of(Array.Array(-5.0, 0.0, 5.0));
+        Vector bounded = wide.clamp(-1.0, 1.0);
+        Main.close(bounded.get(0), 0.0 - 1.0, "clamp low");
+        Main.close(bounded.get(2), 1.0, "clamp high");
+        Vector flat = Vector.of(Array.Array(0.0));
+        Vector sine = flat.mapSin();
+        Main.close(sine.get(0), 0.0, "mapSin");
+
+        Vector copy = a.copy();
+        copy.set(0, 99.0);
+        Main.close(a.get(0), 1.0, "copy is independent");
+        Main.check(a.equals(Vector.of(Array.Array(1.0, 2.0, 3.0)), 0.000001), "equals");
+        Main.check(!a.equals(b, 0.000001), "not equals");
+
+        Vector grown = Vector.zeros(0);
+        grown.addElement(2.0);
+        grown.addElement(4.0);
+        Main.sameInt(grown.size(), 2, "addElement size");
+        Main.close(grown.get(1), 4.0, "addElement value");
+        Vector spare = Vector.zeros(3);
+        spare.reserve(16);
+        spare.set(0, 1.0);
+        spare.swapElements(0, 2);
+        Main.close(spare.get(2), 1.0, "swapElements");
+        spare.clear();
+        Main.check(spare.isEmpty(), "clear");
+
+        Array raw = a.toArray();
+        Main.close((double)raw[2], 3.0, "toArray");
+
+        Main.finish("linear_algebra_vector_0");
+    }
+}

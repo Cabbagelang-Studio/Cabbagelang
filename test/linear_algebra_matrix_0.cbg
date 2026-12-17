@@ -1,0 +1,260 @@
+// MIT License
+//
+// Copyright (c) 2027 Cabbagelang Studio
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+package main;
+
+import "IO";
+import "Math";
+import "Math/LinearAlgebra/Vector";
+import "Math/LinearAlgebra/Matrix";
+
+class Main() {
+    static int fails = 0;
+
+    static void check(bool ok, String tag) {
+        if (!ok) {
+            IO.printLine("fail " + tag);
+            Main.fails = Main.fails + 1;
+        }
+    }
+
+    static void close(double actual, double expected, String tag) {
+        double gap = actual - expected;
+        if (gap < 0.0) gap = 0.0 - gap;
+        if (gap > 0.000001) {
+            IO.printf("fail %s: got %f want %f\n", tag, actual, expected);
+            Main.fails = Main.fails + 1;
+        }
+    }
+
+    static void sameInt(int actual, int expected, String tag) {
+        if (actual != expected) {
+            IO.printf("fail %s: got %d want %d\n", tag, actual, expected);
+            Main.fails = Main.fails + 1;
+        }
+    }
+
+    static void finish(String name) {
+        if (Main.fails == 0) {
+            IO.printLine("PASS " + name);
+        } else {
+            IO.printf("FAILED %s %d\n", name, Main.fails);
+        }
+    }
+
+    static Matrix sample() {
+        Array rows = Array.Array(
+            Array.Array(1.0, 2.0, 3.0),
+            Array.Array(4.0, 5.0, 6.0)
+        );
+        return Matrix.fromRows(rows);
+    }
+
+    static void main() {
+        Matrix a = Main.sample();
+        Main.sameInt(a.rows(), 2, "rows");
+        Main.sameInt(a.columns(), 3, "columns");
+        Main.sameInt(a.count(), 6, "count");
+        Main.sameInt(a.size(), 6, "size");
+        Main.close(a.get(1, 2), 6.0, "get");
+        Main.close(a.at(3), 4.0, "at");
+        Main.check(a.isRowMajor(), "isRowMajor");
+        a.set(0, 0, 10.0);
+        Main.close(a.get(0, 0), 10.0, "set");
+        a.set(0, 0, 1.0);
+        Main.check(!a.isSquare(), "not square");
+        Main.check(!a.isEmpty(), "not empty");
+
+        Matrix transpose = a.transpose();
+        Main.sameInt(transpose.rows(), 3, "transpose rows");
+        Main.close(transpose.get(2, 1), 6.0, "transpose value");
+
+        Matrix left = Main.sample();
+        Matrix right = Matrix.identity(3);
+        Matrix product = left.multiply(right);
+        Main.check(product.equals(left, 0.000001), "multiply by identity");
+
+        Matrix square = Matrix.identity(2);
+        Vector vector = Vector.of(Array.Array(3.0, 4.0));
+        Vector applied = square.multiplyVector(vector);
+        Main.close(applied.get(1), 4.0, "multiplyVector");
+
+        Matrix scaled = a.scale(2.0);
+        Main.close(scaled.get(0, 1), 4.0, "scale");
+        Matrix summed = a.add(transpose.transpose());
+        Main.close(summed.get(1, 0), 8.0, "add");
+        Matrix differenced = a.subtract(a);
+        Main.check(differenced.isZero(0.0), "subtract to zero");
+        Matrix negated = a.negate();
+        Main.close(negated.get(0, 2), 0.0 - 3.0, "negate");
+        Matrix divided = a.divide(2.0);
+        Main.close(divided.get(1, 1), 2.5, "divide");
+        Matrix elementwise = a.hadamard(a);
+        Main.close(elementwise.get(0, 2), 9.0, "hadamard");
+
+        Matrix operatorSum = a + a;
+        Main.close(operatorSum.get(0, 1), 4.0, "operator add");
+        Matrix operatorDifference = a - a;
+        Main.check(operatorDifference.isZero(0.0), "operator subtract");
+        Matrix operatorProduct = a * 2.0;
+        Main.close(operatorProduct.get(1, 0), 8.0, "operator scale");
+        Matrix timesMatrix = square * square;
+        Main.close(timesMatrix.get(0, 0), 1.0, "operator matrix product");
+        Vector timesVector = square * vector;
+        Main.close(timesVector.get(0), 3.0, "operator matrix vector");
+        Vector firstRow = a[1];
+        Main.close(firstRow.get(0), 4.0, "operator index row");
+
+        Matrix selection = Matrix.fromRows(Array.Array(
+            Array.Array(1.0, 2.0),
+            Array.Array(3.0, 4.0)
+        ));
+        Vector firstColumn = selection.column(1);
+        Main.close(firstColumn.get(1), 4.0, "column");
+        Vector firstRowValues = selection.row(0);
+        Main.close(firstRowValues.get(1), 2.0, "row");
+        Vector diagonal = selection.diagonal();
+        Main.close(diagonal.get(1), 4.0, "diagonal");
+        selection.setRow(0, Vector.of(Array.Array(7.0, 8.0)));
+        Main.close(selection.get(0, 1), 8.0, "setRow");
+        selection.setColumn(0, Vector.of(Array.Array(9.0, 10.0)));
+        Main.close(selection.get(1, 0), 10.0, "setColumn");
+        selection.setDiagonal(Vector.of(Array.Array(5.0, 6.0)));
+        Main.close(selection.get(0, 0), 5.0, "setDiagonal");
+
+        Matrix source = Main.sample();
+        Matrix block = source.submatrix(0, 2, 1, 2);
+        Main.sameInt(block.columns(), 2, "submatrix columns");
+        Main.close(block.get(0, 0), 2.0, "submatrix first");
+        Matrix sideBySide = Matrix.identity(2);
+        Matrix joined = sideBySide.hstack(sideBySide);
+        Main.sameInt(joined.columns(), 4, "hstack columns");
+        Matrix stacked = sideBySide.vstack(sideBySide);
+        Main.sameInt(stacked.rows(), 4, "vstack rows");
+        Matrix kron = Matrix.identity(2);
+        Matrix expanded = kron.kron(Matrix.ones(2, 2));
+        Main.sameInt(expanded.rows(), 4, "kron rows");
+        Main.close(expanded.get(1, 0), 1.0, "kron inner");
+        Main.close(expanded.get(2, 0), 0.0, "kron block");
+        Matrix reshaped = source.reshape(3, 2);
+        Main.sameInt(reshaped.rows(), 3, "reshape rows");
+        Main.close(reshaped.get(1, 0), 3.0, "reshape value");
+        Vector flattened = source.flatten();
+        Main.sameInt(flattened.size(), 6, "flatten size");
+        Main.close(flattened.get(2), 3.0, "flatten value");
+        Matrix columnShape = Matrix.fromVector(Vector.of(Array.Array(1.0, 2.0, 3.0)));
+        Vector asVector = columnShape.toVector();
+        Main.sameInt(asVector.size(), 3, "toVector size");
+        Main.close(asVector.get(2), 3.0, "toVector value");
+
+        Matrix identity = Matrix.identity(4);
+        Main.close(identity.trace(), 4.0, "identity trace");
+        Main.check(identity.isDiagonal(0.0), "identity isDiagonal");
+        Main.check(identity.isSymmetric(0.0), "identity isSymmetric");
+        Main.close(identity.determinant(), 1.0, "identity determinant");
+        Main.close(identity.frobenius(), 2.0, "identity frobenius");
+        Main.close(identity.normInf(), 1.0, "identity normInf");
+        Main.close(identity.spectral(), 1.0, "identity spectral");
+        Main.close(source.sum(), 21.0, "sum");
+        Main.close(source.mean(), 3.5, "mean");
+        Main.close(source.minimum(), 1.0, "minimum");
+        Main.close(source.maximum(), 6.0, "maximum");
+        Main.sameInt(source.argmin(), 0, "argmin");
+        Main.sameInt(source.argmax(), 5, "argmax");
+        Main.close(source.maxAbs(), 6.0, "maxAbs");
+        Main.close(source.sumAbs(), 21.0, "sumAbs");
+        Main.close(source.normInf(), 15.0, "normInf");
+
+        Matrix two = Matrix.fromRows(Array.Array(
+            Array.Array(4.0, 3.0),
+            Array.Array(6.0, 3.0)
+        ));
+        Main.close(two.determinant(), 0.0 - 6.0, "determinant 2x2");
+        Matrix inverted = two.inverse();
+        Main.close(inverted.get(0, 0), 0.0 - 0.5, "inverse 00");
+        Main.close(inverted.get(0, 1), 0.5, "inverse 01");
+        Main.close(inverted.get(1, 0), 1.0, "inverse 10");
+        Main.close(inverted.get(1, 1), 0.0 - 0.6666666667, "inverse 11");
+        Matrix restored = two.multiply(inverted);
+        Main.check(restored.equals(Matrix.identity(2), 0.000001), "A * inv(A) = I");
+
+        Matrix cube = Matrix.fromRows(Array.Array(
+            Array.Array(1.0, 2.0, 3.0),
+            Array.Array(0.0, 1.0, 4.0),
+            Array.Array(5.0, 6.0, 0.0)
+        ));
+        Main.close(cube.determinant(), 1.0, "determinant 3x3");
+        Matrix cubed = cube.power(3);
+        Matrix repeated = cube.multiply(cube);
+        Matrix repeatedAgain = repeated.multiply(cube);
+        Main.check(cubed.equals(repeatedAgain, 0.000001), "power 3");
+
+        Matrix positive = Matrix.fromRows(Array.Array(
+            Array.Array(2.0, 0.0, 0.0),
+            Array.Array(0.0, 4.0, 0.0),
+            Array.Array(0.0, 0.0, 8.0)
+        ));
+        Main.close(positive.determinant(), 64.0, "determinant diagonal");
+        Matrix absolute = positive.mapAbs();
+        Vector signs = absolute.flatten();
+        Main.close(signs.get(0), 2.0, "mapAbs");
+        Matrix cosines = positive.mapCos();
+        Vector negatives = cosines.flatten();
+        Main.close(negatives.get(0), 0.0 - 0.4161468365, "mapCos");
+        Matrix constrained = positive.clamp(0.0, 3.0);
+        Main.close(constrained.get(2, 2), 3.0, "clamp");
+
+        Matrix columnMajor = Matrix.zerosColumnMajor(2, 2);
+        Main.check(columnMajor.isColumnMajor(), "isColumnMajor");
+        columnMajor.set(0, 1, 7.0);
+        Main.close(columnMajor.get(0, 1), 7.0, "column major set");
+
+        Vector entries = Vector.of(Array.Array(1.0, 2.0, 3.0));
+        Matrix diagonalMatrix = Matrix.ofDiagonal(entries);
+        Main.sameInt(diagonalMatrix.rows(), 3, "ofDiagonal rows");
+        Main.close(diagonalMatrix.get(2, 2), 3.0, "ofDiagonal value");
+        Matrix fromVector = Matrix.fromVector(entries);
+        Main.sameInt(fromVector.columns(), 1, "fromVector columns");
+        Main.check(fromVector.isColumnVector(), "isColumnVector");
+        Matrix asRow = Matrix.rowVector(entries);
+        Main.check(asRow.isRowVector(), "isRowVector");
+
+        Matrix hilbert = Matrix.hilbert(3);
+        Main.close(hilbert.get(0, 0), 1.0, "hilbert 00");
+        Main.close(hilbert.get(2, 2), 0.2, "hilbert 22");
+
+        Matrix copy = cube.copy();
+        copy.set(0, 0, 0.0);
+        Main.close(cube.get(0, 0), 1.0, "copy independent");
+        Main.check(cube.isFinite(), "isFinite");
+        Main.check(!cube.isZero(0.000001), "not zero");
+
+        String text = identity.toString();
+        Main.check(text.size() > 0, "toString");
+
+        Matrix filled = Matrix.filled(2, 3, 4.0);
+        Main.close(filled.get(1, 2), 4.0, "filled");
+        Matrix ones = Matrix.ones(2, 2);
+        Main.close(ones.sum(), 4.0, "ones sum");
+
+        Main.finish("linear_algebra_matrix_0");
+    }
+}

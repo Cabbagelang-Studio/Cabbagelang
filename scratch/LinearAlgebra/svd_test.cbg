@@ -1,0 +1,138 @@
+// Tests for the SVD in Math/LinearAlgebra/Decomposition.
+
+package main;
+
+import "IO";
+import "Math";
+import "Math/LinearAlgebra/Vector";
+import "Math/LinearAlgebra/Matrix";
+import "Math/LinearAlgebra/Decomposition";
+
+class Main() {
+    static int fails = 0;
+
+    static void check(bool ok, String tag) {
+        if (!ok) {
+            IO.printLine("fail " + tag);
+            Main.fails = Main.fails + 1;
+        }
+    }
+
+    static void near(double actual, double expected, double tolerance, String tag) {
+        double gap = actual - expected;
+        if (gap < 0.0) gap = 0.0 - gap;
+        if (gap > tolerance) {
+            IO.printf("fail %s: got %f want %f\n", tag, actual, expected);
+            Main.fails = Main.fails + 1;
+        }
+    }
+
+    static void sameInt(int actual, int expected, String tag) {
+        if (actual != expected) {
+            IO.printf("fail %s: got %d want %d\n", tag, actual, expected);
+            Main.fails = Main.fails + 1;
+        }
+    }
+
+    static void finish(String name) {
+        if (Main.fails == 0) {
+            IO.printLine("PASS " + name);
+        } else {
+            IO.printf("FAILED %s %d\n", name, Main.fails);
+        }
+    }
+
+    static Matrix orthogonality(Matrix left) {
+        Matrix transposed = left.transpose();
+        return transposed.multiply(left);
+    }
+
+    static void main() {
+        Matrix a = Matrix.fromRows(Array.Array(
+            Array.Array(1.0, 2.0),
+            Array.Array(3.0, 4.0),
+            Array.Array(5.0, 6.0)
+        ));
+        SVD svd = SVD.of(a);
+        Main.sameInt(svd.rows(), 3, "svd rows");
+        Main.sameInt(svd.columns(), 2, "svd columns");
+        Main.sameInt(svd.count(), 2, "svd count");
+        Vector values = svd.singularValues();
+        Main.sameInt(values.size(), 2, "singular value count");
+        Main.near(values.get(0), 9.5255, 0.001, "largest singular value");
+        Main.near(values.get(1), 0.5143, 0.001, "smallest singular value");
+        Main.near(svd.largest(), 9.5255, 0.001, "largest");
+        Main.near(svd.smallest(), 0.5143, 0.001, "smallest");
+        Main.near(svd.condition(), 18.521305, 0.01, "condition");
+        Main.sameInt(svd.rank(), 2, "rank");
+
+        Matrix rebuilt = svd.rebuild();
+        Main.check(rebuilt.equals(a, 0.000001), "svd rebuild");
+
+        Matrix left = svd.leftMatrix();
+        Main.sameInt(left.rows(), 3, "left rows");
+        Main.sameInt(left.columns(), 2, "left columns");
+        Matrix leftGram = Main.orthogonality(left);
+        Main.check(leftGram.equals(Matrix.identity(2), 0.000001), "left orthonormal");
+
+        Matrix right = svd.rightMatrix();
+        Matrix rightGram = Main.orthogonality(right);
+        Main.check(rightGram.equals(Matrix.identity(2), 0.000001), "right orthonormal");
+
+        Matrix pseudo = svd.pseudoInverse();
+        Main.sameInt(pseudo.rows(), 2, "pseudoInverse rows");
+        Main.sameInt(pseudo.columns(), 3, "pseudoInverse columns");
+        Matrix step = pseudo.multiply(a);
+        Matrix projector = a.multiply(step);
+        Main.check(projector.equals(a, 0.000001), "A * pinv * A = A");
+
+        Matrix full = svd.factorMatrix();
+        Main.sameInt(full.rows(), 2, "factor rows");
+        Main.sameInt(full.columns(), 2, "factor columns");
+        Main.near(full.get(0, 0), 9.5255, 0.001, "factor first");
+        Main.near(full.get(1, 1), 0.5143, 0.001, "factor second");
+
+        Matrix tall = Matrix.fromRows(Array.Array(
+            Array.Array(1.0, 2.0),
+            Array.Array(3.0, 4.0),
+            Array.Array(5.0, 7.0)
+        ));
+        SVD wide = SVD.of(tall);
+        Vector wideValues = wide.singularValues();
+        Main.near(wideValues.get(0), 10.1914, 0.001, "wide largest");
+        Matrix wideBack = wide.rebuild();
+        Main.check(wideBack.equals(tall, 0.000001), "wide rebuild");
+        Matrix widePseudo = wide.pseudoInverse();
+        Matrix wideStep = widePseudo.multiply(tall);
+        Matrix wideProjector = tall.multiply(wideStep);
+        Main.check(wideProjector.equals(tall, 0.000001), "wide project");
+
+        Matrix squat = Matrix.fromRows(Array.Array(
+            Array.Array(1.0, 2.0, 3.0),
+            Array.Array(4.0, 5.0, 6.0)
+        ));
+        SVD flat = SVD.of(squat);
+        Main.sameInt(flat.count(), 2, "flat count");
+        Matrix flatBack = flat.rebuild();
+        Main.check(flatBack.equals(squat, 0.000001), "flat rebuild");
+        Main.near(flat.largest(), 9.508032, 0.001, "flat largest");
+
+        Matrix zero = Matrix.zeros(3, 3);
+        SVD zeroSvd = SVD.of(zero);
+        Main.sameInt(zeroSvd.rank(), 0, "zero rank");
+        Main.near(zeroSvd.smallest(), 0.0, 0.000001, "zero smallest");
+        Matrix zeroBack = zeroSvd.rebuild();
+        Main.check(zeroBack.isZero(0.000001), "zero rebuild");
+
+        Matrix diagonal = Matrix.fromRows(Array.Array(
+            Array.Array(3.0, 0.0),
+            Array.Array(0.0, 4.0)
+        ));
+        SVD ordered = SVD.of(diagonal);
+        Vector orderedValues = ordered.singularValues();
+        Main.near(orderedValues.get(0), 4.0, 0.000001, "diagonal order");
+        Main.near(ordered.condition(), 1.3333333333, 0.000001, "diagonal condition");
+
+        Main.finish("svd_test");
+    }
+}

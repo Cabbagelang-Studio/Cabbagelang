@@ -1,0 +1,184 @@
+// Randomised invariants for the whole library, sizes 1..12.
+
+package main;
+
+import "IO";
+import "Math";
+import "Math/LinearAlgebra";
+
+class Main() {
+    static int fails = 0;
+    static double state = 0.3721;
+
+    static void check(bool ok, String tag) {
+        if (!ok) {
+            IO.printLine("fail " + tag);
+            Main.fails = Main.fails + 1;
+        }
+    }
+
+    static void near(double actual, double expected, double tolerance, String tag) {
+        double gap = actual - expected;
+        if (gap < 0.0) gap = 0.0 - gap;
+        if (gap > tolerance) {
+            IO.printf("fail %s: got %f want %f\n", tag, actual, expected);
+            Main.fails = Main.fails + 1;
+        }
+    }
+
+    static void sameInt(int actual, int expected, String tag) {
+        if (actual != expected) {
+            IO.printf("fail %s: got %d want %d\n", tag, actual, expected);
+            Main.fails = Main.fails + 1;
+        }
+    }
+
+    static void finish(String name) {
+        if (Main.fails == 0) {
+            IO.printLine("PASS " + name);
+        } else {
+            IO.printf("FAILED %s %d\n", name, Main.fails);
+        }
+    }
+
+    static double nextValue() {
+        Main.state = 3.9 * Main.state * (1.0 - Main.state);
+        return 2.0 * Main.state - 1.0;
+    }
+
+    static Matrix randomMatrix(int n) {
+        Matrix result = Matrix.zeros(n, n);
+        int row = 0;
+        while (row < n) {
+            int column = 0;
+            while (column < n) {
+                result.set(row, column, Main.nextValue() * 3.0);
+                column = column + 1;
+            }
+            row = row + 1;
+        }
+        return result;
+    }
+
+    static double eigenResidual(Matrix source, Eigen factor) {
+        int size = factor.size();
+        Matrix realParts = factor.realEigenvectors();
+        Matrix imaginaryParts = factor.imaginaryEigenvectors();
+        double worst = 0.0;
+        int index = 0;
+        while (index < size) {
+            Complex value = factor.eigenvalue(index);
+            Vector realVector = realParts.column(index);
+            Vector imaginaryVector = imaginaryParts.column(index);
+            Array rightReal = Array.Array();
+            Array rightImaginary = Array.Array();
+            int row = 0;
+            while (row < size) {
+                double total = 0.0;
+                double totalImaginary = 0.0;
+                int inner = 0;
+                while (inner < size) {
+                    double entry = source.get(row, inner);
+                    total = total + entry * realVector.get(inner);
+                    totalImaginary = totalImaginary + entry * imaginaryVector.get(inner);
+                    inner = inner + 1;
+                }
+                rightReal.push_back(total);
+                rightImaginary.push_back(totalImaginary);
+                row = row + 1;
+            }
+            double valueReal = value.real();
+            double valueImaginary = value.imaginary();
+            row = 0;
+            while (row < size) {
+                double leftReal = valueReal * realVector.get(row) - valueImaginary * imaginaryVector.get(row);
+                double leftImaginary = valueReal * imaginaryVector.get(row) + valueImaginary * realVector.get(row);
+                double gap = (double)rightReal[row] - leftReal;
+                if (gap < 0.0) gap = 0.0 - gap;
+                if (gap > worst) worst = gap;
+                gap = (double)rightImaginary[row] - leftImaginary;
+                if (gap < 0.0) gap = 0.0 - gap;
+                if (gap > worst) worst = gap;
+                row = row + 1;
+            }
+            index = index + 1;
+        }
+        return worst;
+    }
+
+    static void squareCase(int n) {
+        Matrix source = Main.randomMatrix(n);
+        Matrix transpose = source.transpose();
+        Matrix symmetric = source.add(transpose);
+
+        SVD svd = LinearAlgebra.svd(source);
+        Matrix rebuilt = svd.rebuild();
+        Main.check(rebuilt.equals(source, 0.0000001), "svd rebuild n");
+
+        Schur schur = LinearAlgebra.schur(source);
+        Matrix rotation = schur.orthogonalMatrix();
+        Matrix form = schur.quasiTriangularMatrix();
+        Matrix rotationTransposed = rotation.transpose();
+        Matrix partial = form.multiply(rotationTransposed);
+        Matrix reassembled = rotation.multiply(partial);
+        Main.check(reassembled.equals(source, 0.0000001), "schur rebuild n");
+
+        SymmetricEigen symmetricFactor = LinearAlgebra.symmetricEigen(symmetric);
+        Matrix symmetricBack = symmetricFactor.rebuild();
+        Main.check(symmetricBack.equals(symmetric, 0.0000001), "symmetric rebuild n");
+
+        Eigen factor = LinearAlgebra.eigen(source);
+        Main.sameInt(factor.size(), n, "eigen size");
+        Vector values = factor.realValues();
+        double total = 0.0;
+        int index = 0;
+        while (index < n) {
+            total = total + values.get(index);
+            index = index + 1;
+        }
+        Main.near(total, source.trace(), 0.000001, "eigen trace sum");
+        Main.near(Main.eigenResidual(source, factor), 0.0, 0.000001, "eigen residual n");
+
+        Vector right = Vector.ones(n);
+        Vector solution = LinearAlgebra.solve(source, right);
+        Main.near(solution.size(), n, 0.0, "solve size");
+        Vector applied = source.multiplyVector(solution);
+        Main.check(applied.equals(right, 0.000001), "solve reproduces right hand side");
+
+        Matrix inverse = LinearAlgebra.inverse(source);
+        Matrix identityCheck = source.multiply(inverse);
+        Main.check(identityCheck.equals(Matrix.identity(n), 0.000001), "inverse product");
+
+        double determinant = LinearAlgebra.determinant(source);
+        Main.check(determinant == determinant, "determinant is finite");
+    }
+
+    static void main() {
+        int size = 1;
+        while (size <= 8) {
+            Main.squareCase(size);
+            size = size + 1;
+        }
+        Main.squareCase(12);
+
+        Matrix rectangular = Matrix.zeros(5, 3);
+        int row = 0;
+        while (row < 5) {
+            int column = 0;
+            while (column < 3) {
+                rectangular.set(row, column, Main.nextValue() * 2.0);
+                column = column + 1;
+            }
+            row = row + 1;
+        }
+        SVD svd = LinearAlgebra.svd(rectangular);
+        Main.sameInt(svd.count(), 3, "rectangular singular values");
+        Matrix rebuilt = svd.rebuild();
+        Main.check(rebuilt.equals(rectangular, 0.0000001), "rectangular rebuild");
+        Vector values = svd.singularValues();
+        Main.check(values.get(0) >= values.get(1), "singular values sorted");
+        Main.check(values.get(1) >= values.get(2), "singular values sorted tail");
+
+        Main.finish("stress_test");
+    }
+}
