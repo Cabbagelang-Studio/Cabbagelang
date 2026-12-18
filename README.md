@@ -470,6 +470,14 @@ Modules under `cbg/` declare `package cbg;` and are imported by module name:
 | Algorithms/Graph | `import "Algorithms/Graph";` | `Graph`: `addVertex`, `addEdge`, `addArc`, `shortestPaths`, `Floyd`, `minimumSpanningTree`, `totalWeight`, `topologicalOrder`, `stronglyConnectedComponents`, `vertexBiconnectedComponents`, `edgeBiconnectedComponents` |
 | Algorithms/ModInt | `import "Algorithms/ModInt";` | Modular integers: `of`, `add`, `subtract`, `multiply`, `pow`, `inverse` |
 | Algorithms/SparseTable | `import "Algorithms/SparseTable";` | Static range queries: `query(left, right)`, returning a `double` |
+| Algorithms/String | `import "Algorithms/String";` | Umbrella for the string algorithms below: `KMP`, `Manacher`, `Trie`, `ACAM`, `SA`, `SAM`, `ZFunction` |
+| Algorithms/String/KMP | `import "Algorithms/String/KMP";` | Prefix function and matching: `find`, `findAll`, `countOf`, `period`, `isPeriodic` |
+| Algorithms/String/Manacher | `import "Algorithms/String/Manacher";` | Palindromic radii, `longestPalindrome`, `longestLength`, `count`, `isPalindrome` |
+| Algorithms/String/Trie | `import "Algorithms/String/Trie";` | Prefix tree: `insert`, `contains`, `startsWith`, `countOf`, `prefixCount`, `erase`, `words` |
+| Algorithms/String/ACAM | `import "Algorithms/String/ACAM";` | Aho-Corasick: `add`, `build`, `counts`, `count`, `contains`, `patternAt` |
+| Algorithms/String/SA | `import "Algorithms/String/SA";` | Suffix array with Kasai LCP: `suffixes`, `lcp`, `find`, `findAll`, `distinctSubstrings`, `longestRepeatedSubstring` |
+| Algorithms/String/SAM | `import "Algorithms/String/SAM";` | Suffix automaton: `distinctSubstrings`, `contains`, `occurrences`, `longestCommonSubstring`, `longestRepeatedLength` |
+| Algorithms/String/ZFunction | `import "Algorithms/String/ZFunction";` | Z table, `longestBorder`, `period`, `matches`, and static `search` / `table` |
 | Math/LinearAlgebra | `import "Math/LinearAlgebra";` | Dense and sparse linear algebra with a `LinearAlgebra` facade over `Vector`, `Matrix`, `LU`, `QR`, `Cholesky`, `SVD`, `Eigen`, `Schur`, `Solver`, `SparseMatrix`, `Quaternion`, `Transform` and `Plane` |
 | Math/LinearAlgebra/Vector | `import "Math/LinearAlgebra/Vector";` | Dense vectors: arithmetic, `dot`, `cross`, norms, elementwise maps, `slice`, `concat`, sorting |
 | Math/LinearAlgebra/Matrix | `import "Math/LinearAlgebra/Matrix";` | Dense matrices in row or column major order: products, `transpose`, `submatrix`, `kron`, `determinant`, `inverse`, norms |

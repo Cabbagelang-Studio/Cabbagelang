@@ -20,6 +20,14 @@ Standard-library source files live under `cbg/`. Import names omit the `.cbg` su
 - [Algorithms/Graph.cbg](Graph.md)
 - [Algorithms/ModInt.cbg](ModInt.md)
 - [Algorithms/SparseTable.cbg](SparseTable.md)
+- [Algorithms/String.cbg](String.md)
+- [Algorithms/String/KMP.cbg](KMP.md)
+- [Algorithms/String/Manacher.cbg](Manacher.md)
+- [Algorithms/String/Trie.cbg](Trie.md)
+- [Algorithms/String/ACAM.cbg](ACAM.md)
+- [Algorithms/String/SA.cbg](SA.md)
+- [Algorithms/String/SAM.cbg](SAM.md)
+- [Algorithms/String/ZFunction.cbg](ZFunction.md)
 
 The `Math/LinearAlgebra` umbrella file also defines the `LinearAlgebra` facade, which wraps the most common entry points of the modules it imports.
 
