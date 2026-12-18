@@ -1,0 +1,212 @@
+// MIT License
+//
+// Copyright (c) 2027 Cabbagelang Studio
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+package cbg_algorithms_string;
+
+// Manacher scan: every palindromic radius of a text in linear time.
+//
+//   odd[i]   radius around the character i, so odd[i] * 2 - 1 is the longest
+//            odd palindrome centred there
+//   even[i]  radius around the gap in front of the character i, so even[i] * 2
+//            is the longest even palindrome centred there
+//
+// Typical use:
+//
+//   import "Algorithms/String/Manacher";
+//
+//   Manacher scan = new Manacher("abacaba");
+//   scan.longestPalindrome();   // "abacaba"
+//   scan.count();               // 12 palindromic substrings
+class Manacher() {
+
+    private Array codes;
+
+    private Array odd;
+
+    private Array even;
+
+    private int length;
+
+    void __init__(String text) {
+        if (text == null)
+            throw new NullPointerException("Manacher: the text is null");
+        self.length = text.length();
+        self.codes = Manacher.codesOf(text);
+        self.odd = Manacher.zeros(self.length);
+        self.even = Manacher.zeros(self.length);
+
+        int left = 0;
+        int right = -1;
+        int at = 0;
+        while (at < self.length) {
+            int radius = 1;
+            if (at <= right) {
+                int mirror = left + right - at;
+                radius = (int)self.odd[mirror];
+                int limit = right - at + 1;
+                if (radius > limit) radius = limit;
+            }
+            while (at - radius >= 0 && at + radius < self.length
+                    && (int)self.codes[at - radius] == (int)self.codes[at + radius])
+                radius = radius + 1;
+            self.odd[at] = radius;
+            if (at + radius - 1 > right) {
+                left = at - radius + 1;
+                right = at + radius - 1;
+            }
+            at = at + 1;
+        }
+
+        left = 0;
+        right = -1;
+        at = 0;
+        while (at < self.length) {
+            int radius = 0;
+            if (at <= right) {
+                int mirror = left + right - at + 1;
+                radius = (int)self.even[mirror];
+                int limit = right - at + 1;
+                if (radius > limit) radius = limit;
+            }
+            while (at - radius - 1 >= 0 && at + radius < self.length
+                    && (int)self.codes[at - radius - 1] == (int)self.codes[at + radius])
+                radius = radius + 1;
+            self.even[at] = radius;
+            if (at + radius - 1 > right) {
+                left = at - radius;
+                right = at + radius - 1;
+            }
+            at = at + 1;
+        }
+    }
+
+    int size() {
+        return self.length;
+    }
+
+    Array oddRadii() {
+        return self.odd;
+    }
+
+    Array evenRadii() {
+        return self.even;
+    }
+
+    int oddAt(int center) {
+        if (center < 0 || center >= self.length)
+            throw new RangeException("Manacher.oddAt: the center is outside the text");
+        return (int)self.odd[center];
+    }
+
+    int evenAt(int center) {
+        if (center < 0 || center >= self.length)
+            throw new RangeException("Manacher.evenAt: the center is outside the text");
+        return (int)self.even[center];
+    }
+
+    int longestLength() {
+        int best = 0;
+        int at = 0;
+        while (at < self.length) {
+            int oddLength = (int)self.odd[at] * 2 - 1;
+            if (oddLength > best) best = oddLength;
+            int evenLength = (int)self.even[at] * 2;
+            if (evenLength > best) best = evenLength;
+            at = at + 1;
+        }
+        return best;
+    }
+
+    String longestPalindrome() {
+        int best = 0;
+        int center = 0;
+        int at = 0;
+        while (at < self.length) {
+            int oddLength = (int)self.odd[at] * 2 - 1;
+            if (oddLength > best) {
+                best = oddLength;
+                center = at;
+            }
+            int evenLength = (int)self.even[at] * 2;
+            if (evenLength > best) {
+                best = evenLength;
+                center = at;
+            }
+            at = at + 1;
+        }
+        if (best == 0) return "";
+        int start = center - best / 2;
+        String answer = "";
+        at = start;
+        while (at < start + best) {
+            answer += (char)(int)self.codes[at];
+            at = at + 1;
+        }
+        return answer;
+    }
+
+    // Number of palindromic substrings counted with multiplicity.
+    long count() {
+        long total = 0l;
+        int at = 0;
+        while (at < self.length) {
+            total = total + (long)(int)self.odd[at];
+            total = total + (long)(int)self.even[at];
+            at = at + 1;
+        }
+        return total;
+    }
+
+    bool isPalindrome(int left, int right) {
+        if (left < 0 || right >= self.length || left > right)
+            throw new RangeException("Manacher.isPalindrome: the range is outside the text");
+        int span = right - left + 1;
+        if (span % 2 == 1) {
+            int center = (left + right) / 2;
+            return (int)self.odd[center] >= span / 2 + 1;
+        }
+        int center = (left + right + 1) / 2;
+        return (int)self.even[center] >= span / 2;
+    }
+
+    private static Array codesOf(String text) {
+        Array codes = Array.Array();
+        codes.reserve(text.length());
+        int at = 0;
+        while (at < text.length()) {
+            codes.push_back((int)text[at]);
+            at = at + 1;
+        }
+        return codes;
+    }
+
+    private static Array zeros(int length) {
+        Array values = Array.Array();
+        values.reserve(length);
+        int at = 0;
+        while (at < length) {
+            values.push_back(0);
+            at = at + 1;
+        }
+        return values;
+    }
+}

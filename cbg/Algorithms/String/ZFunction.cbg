@@ -1,0 +1,190 @@
+// MIT License
+//
+// Copyright (c) 2027 Cabbagelang Studio
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+package cbg_algorithms_string;
+
+// Z function: z[i] is the length of the longest common prefix of the text and
+// the suffix starting at i. By convention z[0] is zero.
+//
+//   at(i) / values()         the table itself
+//   longestBorder()          longest proper prefix that is also a suffix
+//   period()                 smallest shift that leaves the text unchanged
+//   find(pattern)            first occurrence, or -1
+//   matches(pattern)         every occurrence, in ascending order
+//   ZFunction.search(pattern, text)   one shot search
+//
+// Typical use:
+//
+//   import "Algorithms/String/ZFunction";
+//
+//   ZFunction scan = new ZFunction("abcabcab");
+//   scan.period();          // 3
+//   scan.matches("cab");    // 2 5
+class ZFunction() {
+
+    private String text;
+
+    private Array z;
+
+    void __init__(String text) {
+        if (text == null)
+            throw new NullPointerException("ZFunction: the text is null");
+        self.text = text;
+        self.z = ZFunction.compute(ZFunction.codesOf(text));
+    }
+
+    int size() {
+        return self.z.size();
+    }
+
+    int at(int index) {
+        if (index < 0 || index >= self.z.size())
+            throw new RangeException("ZFunction.at: the index is outside the text");
+        return (int)self.z[index];
+    }
+
+    Array values() {
+        return self.z;
+    }
+
+    // Longest proper prefix of the text that is also a suffix of it.
+    int longestBorder() {
+        return self.z.size() - self.period();
+    }
+
+    // Smallest shift that leaves the text unchanged: the smallest index where
+    // the suffix length reaches the Z value.
+    int period() {
+        int length = self.z.size();
+        int at = 1;
+        while (at < length) {
+            if ((int)self.z[at] >= length - at) return at;
+            at = at + 1;
+        }
+        return length;
+    }
+
+    bool isPeriodic() {
+        int length = self.z.size();
+        if (length == 0) return false;
+        return length % self.period() == 0;
+    }
+
+    int find(String pattern) {
+        Array places = self.matches(pattern);
+        if (places.size() == 0) return -1;
+        return (int)places[0];
+    }
+
+    int countOf(String pattern) {
+        Array places = self.matches(pattern);
+        return places.size();
+    }
+
+    Array matches(String pattern) {
+        if (pattern == null)
+            throw new NullPointerException("ZFunction.matches: the pattern is null");
+        if (pattern.length() == 0)
+            throw new ArgumentException("ZFunction.matches: the pattern is empty");
+        int width = pattern.length();
+        Array combined = Array.Array();
+        combined.reserve(width + 1 + self.z.size());
+        int at = 0;
+        while (at < width) {
+            combined.push_back((int)pattern[at]);
+            at = at + 1;
+        }
+        combined.push_back(-1);
+        at = 0;
+        while (at < self.z.size()) {
+            combined.push_back((int)self.text[at]);
+            at = at + 1;
+        }
+        Array table = ZFunction.compute(combined);
+        Array result = Array.Array();
+        at = 0;
+        while (at < self.z.size()) {
+            if ((int)table[width + 1 + at] >= width) result.push_back(at);
+            at = at + 1;
+        }
+        return result;
+    }
+
+    static Array search(String pattern, String text) {
+        ZFunction worker = new ZFunction(text);
+        return worker.matches(pattern);
+    }
+
+    // Z table of a text, entry zero set to zero.
+    static Array table(String text) {
+        return ZFunction.compute(ZFunction.codesOf(text));
+    }
+
+    static Array compute(Array codes) {
+        int length = codes.size();
+        Array z = ZFunction.zeros(length);
+        int left = 0;
+        int right = 0;
+        int at = 1;
+        while (at < length) {
+            int value = 0;
+            if (at <= right) {
+                value = (int)z[at - left];
+                int limit = right - at + 1;
+                if (value > limit) value = limit;
+            }
+            while (at + value < length && (int)codes[value] == (int)codes[at + value])
+                value = value + 1;
+            z[at] = value;
+            if (at + value - 1 > right) {
+                left = at;
+                right = at + value - 1;
+            }
+            at = at + 1;
+        }
+        return z;
+    }
+
+    private static Array codesOf(String text) {
+        if (text == null)
+            throw new NullPointerException("ZFunction: the text is null");
+        Array codes = Array.Array();
+        codes.reserve(text.length());
+        int at = 0;
+        while (at < text.length()) {
+            codes.push_back((int)text[at]);
+            at = at + 1;
+        }
+        return codes;
+    }
+
+    private static Array zeros(int length) {
+        Array values = Array.Array();
+        values.reserve(length);
+        int at = 0;
+        while (at < length) {
+            values.push_back(0);
+            at = at + 1;
+        }
+        return values;
+    }
+}

@@ -1,0 +1,442 @@
+// MIT License
+//
+// Copyright (c) 2027 Cabbagelang Studio
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+package cbg_algorithms_string;
+
+// Suffix array built by doubling with counting sort, plus the Kasai longest
+// common prefix array.
+//
+//   suffixes()          rank to start position of the suffix
+//   lcp()               lcp[k] is the shared prefix of suffixes k - 1 and k
+//   find(pattern)       start index of one occurrence, or -1
+//   findAll(pattern)    every start index, in ascending order
+//   distinctSubstrings()   number of distinct substrings
+//   longestRepeatedSubstring()   longest substring occurring at least twice
+//
+// Typical use:
+//
+//   import "Algorithms/String/SA";
+//
+//   SA table = new SA("cabbage");
+//   table.find("bb");              // 2
+//   table.distinctSubstrings();
+class SA() {
+
+    private String text;
+
+    private Array codes;
+
+    private Array order;
+
+    private Array rank;
+
+    private Array common;
+
+    private int count;
+
+    void __init__(String text) {
+        if (text == null)
+            throw new NullPointerException("SA: the text is null");
+        self.text = text;
+        self.count = text.length();
+        self.codes = SA.codesOf(text);
+        // Every buffer is allocated once and reused, so the doubling passes only
+        // shuffle values between existing arrays.
+        Array orderA = SA.zeros(self.count);
+        Array orderB = SA.zeros(self.count);
+        Array rankA = SA.zeros(self.count);
+        Array rankB = SA.zeros(self.count);
+        Array shifted = SA.zeros(self.count);
+        Array common = SA.zeros(self.count);
+
+        // Order the suffixes by their first character with a counting sort, so
+        // the doubling passes always start from an order sorted by rank.
+        int width = 1;
+        int at = 0;
+        while (at < self.count) {
+            if ((int)self.codes[at] + 1 > width) width = (int)self.codes[at] + 1;
+            at = at + 1;
+        }
+        // The bucket array is shared by the counting sort over characters and by
+        // the counting sorts over ranks, so it must fit both key ranges.
+        int capacity = width;
+        if (self.count > capacity) capacity = self.count;
+        Array bucket = SA.zeros(capacity + 1);
+        at = 0;
+        while (at < self.count) {
+            int key = (int)self.codes[at];
+            bucket[key] = (int)bucket[key] + 1;
+            at = at + 1;
+        }
+        int running = 0;
+        at = 0;
+        while (at < width) {
+            int held = (int)bucket[at];
+            bucket[at] = running;
+            running = running + held;
+            at = at + 1;
+        }
+        at = 0;
+        while (at < self.count) {
+            int key = (int)self.codes[at];
+            int place = (int)bucket[key];
+            orderA[place] = at;
+            bucket[key] = place + 1;
+            at = at + 1;
+        }
+        int classes = 0;
+        at = 0;
+        while (at < self.count) {
+            if (at == 0) classes = classes + 1;
+            else {
+                int current = (int)orderA[at];
+                int previous = (int)orderA[at - 1];
+                if ((int)self.codes[current] != (int)self.codes[previous]) classes = classes + 1;
+            }
+            rankA[(int)orderA[at]] = classes - 1;
+            at = at + 1;
+        }
+
+        int step = 1;
+        int parity = 0;
+        while (step < self.count && classes < self.count) {
+            if (parity == 0) {
+                classes = SA.pass(orderA, orderB, rankA, rankB, shifted, bucket, self.count, step);
+                parity = 1;
+            } else {
+                classes = SA.pass(orderB, orderA, rankB, rankA, shifted, bucket, self.count, step);
+                parity = 0;
+            }
+            step = step * 2;
+        }
+
+        if (parity == 0) {
+            self.order = orderA;
+            self.rank = rankA;
+        } else {
+            self.order = orderB;
+            self.rank = rankB;
+        }
+
+        int matched = 0;
+        at = 0;
+        while (at < self.count) {
+            int place = (int)self.rank[at];
+            if (place == 0) {
+                matched = 0;
+                at = at + 1;
+                continue;
+            }
+            int other = (int)self.order[place - 1];
+            while (at + matched < self.count && other + matched < self.count
+                    && (int)self.codes[at + matched] == (int)self.codes[other + matched])
+                matched = matched + 1;
+            common[place] = matched;
+            if (matched > 0) matched = matched - 1;
+            at = at + 1;
+        }
+        self.common = common;
+    }
+
+    int size() {
+        return self.count;
+    }
+
+    String source() {
+        return self.text;
+    }
+
+    Array suffixes() {
+        return self.order;
+    }
+
+    Array ranks() {
+        return self.rank;
+    }
+
+    Array lcp() {
+        return self.common;
+    }
+
+    int at(int place) {
+        if (place < 0 || place >= self.count)
+            throw new RangeException("SA.at: the rank is outside the suffix array");
+        return (int)self.order[place];
+    }
+
+    int rankOf(int position) {
+        if (position < 0 || position >= self.count)
+            throw new RangeException("SA.rankOf: the position is outside the text");
+        return (int)self.rank[position];
+    }
+
+    int lcpAt(int place) {
+        if (place < 0 || place >= self.count)
+            throw new RangeException("SA.lcpAt: the rank is outside the suffix array");
+        return (int)self.common[place];
+    }
+
+    // Start index of the first occurrence in the text, or -1.
+    int find(String pattern) {
+        Array places = self.findAll(pattern);
+        if (places.size() == 0) return -1;
+        return (int)places[0];
+    }
+
+    bool contains(String pattern) {
+        return self.find(pattern) >= 0;
+    }
+
+    Array findAll(String pattern) {
+        Array target = SA.codesOf(pattern);
+        if (target.size() == 0)
+            throw new ArgumentException("SA.findAll: the pattern is empty");
+        Array result = Array.Array();
+        int low = 0;
+        int high = self.count - 1;
+        int found = self.count;
+        while (low <= high) {
+            int middle = (low + high) / 2;
+            int report = self.compareAt((int)self.order[middle], target);
+            if (report >= 0) {
+                found = middle;
+                high = middle - 1;
+            } else low = middle + 1;
+        }
+        int place = found;
+        while (place < self.count) {
+            if (self.compareAt((int)self.order[place], target) != 0) break;
+            result.push_back((int)self.order[place]);
+            place = place + 1;
+        }
+        SA.sortInts(result);
+        return result;
+    }
+
+    long distinctSubstrings() {
+        long total = (long)self.count * (long)(self.count + 1) / 2l;
+        int k = 1;
+        while (k < self.count) {
+            total = total - (long)(int)self.common[k];
+            k = k + 1;
+        }
+        return total;
+    }
+
+    int longestRepeatedLength() {
+        int best = 0;
+        int k = 1;
+        while (k < self.count) {
+            int value = (int)self.common[k];
+            if (value > best) best = value;
+            k = k + 1;
+        }
+        return best;
+    }
+
+    String longestRepeatedSubstring() {
+        int best = 0;
+        int place = 0;
+        int k = 1;
+        while (k < self.count) {
+            int value = (int)self.common[k];
+            if (value > best) {
+                best = value;
+                place = k;
+            }
+            k = k + 1;
+        }
+        if (best == 0) return "";
+        int start = (int)self.order[place - 1];
+        String answer = "";
+        int at = start;
+        while (at < start + best) {
+            answer += (char)(int)self.codes[at];
+            at = at + 1;
+        }
+        return answer;
+    }
+
+    int longestCommonPrefix(int first, int second) {
+        if (first < 0 || first >= self.count || second < 0 || second >= self.count)
+            throw new RangeException("SA.longestCommonPrefix: a position is outside the text");
+        int matched = 0;
+        while (first + matched < self.count && second + matched < self.count
+                && (int)self.codes[first + matched] == (int)self.codes[second + matched])
+            matched = matched + 1;
+        return matched;
+    }
+
+    // Compares the suffix at position with the pattern: -1 when the suffix is
+    // smaller, 0 when the pattern prefixes the suffix, 1 when it is larger.
+    private int compareAt(int position, Array target) {
+        int at = 0;
+        int length = target.size();
+        while (at < length && position + at < self.count) {
+            int left = (int)target[at];
+            int right = (int)self.codes[position + at];
+            if (left != right) {
+                if (right < left) return -1;
+                return 1;
+            }
+            at = at + 1;
+        }
+        if (at == length) return 0;
+        return -1;
+    }
+
+    // One doubling pass: stably order the suffixes by the pair (rank, rank of
+    // the suffix step positions later) with two counting sorts, writing the new
+    // order into sorted and the compressed ranks into nextRank. Returns the
+    // number of distinct classes.
+    private static int pass(Array order, Array sorted, Array rank, Array nextRank,
+                            Array shifted, Array bucket, int n, int step) {
+        int at = n - step;
+        int k = 0;
+        while (at < n) {
+            shifted[k] = at;
+            k = k + 1;
+            at = at + 1;
+        }
+        at = 0;
+        while (at < n) {
+            int position = (int)order[at] - step;
+            if (position >= 0) {
+                shifted[k] = position;
+                k = k + 1;
+            }
+            at = at + 1;
+        }
+
+        int span = 1;
+        at = 0;
+        while (at < n) {
+            if ((int)rank[at] + 1 > span) span = (int)rank[at] + 1;
+            at = at + 1;
+        }
+        at = 0;
+        while (at < span) {
+            bucket[at] = 0;
+            at = at + 1;
+        }
+        at = 0;
+        while (at < n) {
+            int key = (int)rank[(int)shifted[at]];
+            bucket[key] = (int)bucket[key] + 1;
+            at = at + 1;
+        }
+        int running = 0;
+        at = 0;
+        while (at < span) {
+            int held = (int)bucket[at];
+            bucket[at] = running;
+            running = running + held;
+            at = at + 1;
+        }
+        at = 0;
+        while (at < n) {
+            int key = (int)rank[(int)shifted[at]];
+            int place = (int)bucket[key];
+            sorted[place] = shifted[at];
+            bucket[key] = place + 1;
+            at = at + 1;
+        }
+
+        int classes = 1;
+        nextRank[(int)sorted[0]] = 0;
+        k = 1;
+        while (k < n) {
+            int current = (int)sorted[k];
+            int previous = (int)sorted[k - 1];
+            int different = 0;
+            if ((int)rank[current] != (int)rank[previous]) different = 1;
+            else {
+                int currentSecond = -1;
+                int previousSecond = -1;
+                if (current + step < n) currentSecond = (int)rank[current + step];
+                if (previous + step < n) previousSecond = (int)rank[previous + step];
+                if (currentSecond != previousSecond) different = 1;
+            }
+            if (different == 1) classes = classes + 1;
+            nextRank[current] = classes - 1;
+            k = k + 1;
+        }
+        return classes;
+    }
+
+    private static void sortInts(Array values) {
+        int total = values.size();
+        int root = total / 2 - 1;
+        while (root >= 0) {
+            SA.siftInts(values, root, total);
+            root = root - 1;
+        }
+        int end = total - 1;
+        while (end > 0) {
+            int held = (int)values[0];
+            values[0] = values[end];
+            values[end] = held;
+            SA.siftInts(values, 0, end);
+            end = end - 1;
+        }
+    }
+
+    private static void siftInts(Array values, int start, int count) {
+        int position = start;
+        while (true) {
+            int child = position * 2 + 1;
+            if (child >= count) return;
+            int picked = child;
+            int right = child + 1;
+            if (right < count && (int)values[right] > (int)values[child]) picked = right;
+            if ((int)values[picked] <= (int)values[position]) return;
+            int held = (int)values[picked];
+            values[picked] = values[position];
+            values[position] = held;
+            position = picked;
+        }
+    }
+
+    private static Array codesOf(String text) {
+        if (text == null)
+            throw new NullPointerException("SA: the text is null");
+        Array codes = Array.Array();
+        codes.reserve(text.length());
+        int at = 0;
+        while (at < text.length()) {
+            codes.push_back((int)text[at]);
+            at = at + 1;
+        }
+        return codes;
+    }
+
+    private static Array zeros(int length) {
+        Array values = Array.Array();
+        values.reserve(length);
+        int at = 0;
+        while (at < length) {
+            values.push_back(0);
+            at = at + 1;
+        }
+        return values;
+    }
+}

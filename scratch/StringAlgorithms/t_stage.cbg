@@ -1,0 +1,53 @@
+package main;
+
+import "IO";
+import "Algorithms/String";
+
+class Main() {
+    static String make(int length) {
+        String text = "";
+        int at = 0;
+        while (at < length) {
+            text += (char)(97 + at % 2);
+            at = at + 1;
+        }
+        return text;
+    }
+
+    static void main() {
+        int stage = 6;
+        int length = 6000;
+        String text = Main.make(length);
+        if (stage == 0) {
+            KMP matcher = new KMP("abab");
+            IO.printf("kmp %d\n", matcher.countOf(text));
+        }
+        if (stage == 1) {
+            Manacher scan = new Manacher(text);
+            IO.printf("manacher %d\n", scan.longestLength());
+        }
+        if (stage == 2) {
+            ZFunction z = new ZFunction(text);
+            IO.printf("z %d\n", z.period());
+        }
+        if (stage == 3) {
+            SAM sam = new SAM(text);
+            IO.printf("sam %ld\n", sam.distinctSubstrings());
+        }
+        if (stage == 4) {
+            SA sa = new SA(text);
+            IO.printf("sa %ld\n", sa.distinctSubstrings());
+        }
+        if (stage == 5) {
+            Trie tree = new Trie();
+            tree.insert(text);
+            IO.printf("trie %d\n", tree.nodes());
+        }
+        if (stage == 6) {
+            ACAM machine = new ACAM();
+            machine.add("abab");
+            machine.build();
+            IO.printf("acam %d\n", machine.count(text));
+        }
+    }
+}

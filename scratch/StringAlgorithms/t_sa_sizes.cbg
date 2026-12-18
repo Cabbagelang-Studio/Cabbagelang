@@ -1,0 +1,39 @@
+package main;
+
+import "IO";
+import "Algorithms/String";
+
+class Main() {
+    static String make(int length) {
+        String text = "";
+        int at = 0;
+        while (at < length) {
+            text += (char)(97 + at % 2);
+            at = at + 1;
+        }
+        return text;
+    }
+
+    static void mark(String line) {
+        System.system("cmd /c echo " + line + " >> scratch\\sa_sizes.txt");
+    }
+
+    static void probe(int length) {
+        String tag = IO.strPrintf("build %d", length);
+        Main.mark(tag);
+        String text = Main.make(length);
+        SA table = new SA(text);
+        String done = IO.strPrintf("built %d distinct %ld", length, table.distinctSubstrings());
+        Main.mark(done);
+    }
+
+    static void main() {
+        Main.probe(2000);
+        Main.probe(3000);
+        Main.probe(4000);
+        Main.probe(5000);
+        Main.probe(6000);
+        Main.probe(7000);
+        Main.mark("all done");
+    }
+}

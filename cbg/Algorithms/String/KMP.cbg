@@ -1,0 +1,161 @@
+// MIT License
+//
+// Copyright (c) 2027 Cabbagelang Studio
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+package cbg_algorithms_string;
+
+// Knuth-Morris-Pratt matching through the prefix function of the pattern.
+//
+//   KMP pattern        builds the prefix function once, then matches in linear time
+//   find(text)         start index of the first occurrence, or -1
+//   findAll(text)      every start index, overlapping occurrences included
+//   countOf(text)      number of occurrences
+//   period()           smallest shift that maps the pattern onto itself
+//
+// Typical use:
+//
+//   import "Algorithms/String/KMP";
+//
+//   KMP matcher = new KMP("aba");
+//   matcher.countOf("ababa");      // 2
+//   matcher.findAll("ababa")[0];   // 0
+class KMP() {
+
+    private String pattern;
+
+    private Array table;
+
+    private int count;
+
+    void __init__(String pattern) {
+        if (pattern == null)
+            throw new NullPointerException("KMP: the pattern is null");
+        if (pattern.length() == 0)
+            throw new ArgumentException("KMP: the pattern is empty");
+        self.pattern = pattern;
+        self.count = pattern.length();
+        self.table = KMP.prefixFunction(pattern);
+    }
+
+    // Prefix function of any text: entry i is the length of the longest proper
+    // prefix of text[0..i] that is also a suffix of it.
+    static Array prefixFunction(String text) {
+        if (text == null)
+            throw new NullPointerException("KMP.prefixFunction: the text is null");
+        int length = text.length();
+        Array table = Array.Array();
+        table.reserve(length);
+        int at = 0;
+        while (at < length) {
+            table.push_back(0);
+            at = at + 1;
+        }
+        int border = 0;
+        at = 1;
+        while (at < length) {
+            char here = text[at];
+            while (border > 0 && text[border] != here)
+                border = (int)table[border - 1];
+            if (text[border] == here)
+                border = border + 1;
+            table[at] = border;
+            at = at + 1;
+        }
+        return table;
+    }
+
+    int size() {
+        return self.count;
+    }
+
+    String text() {
+        return self.pattern;
+    }
+
+    Array borders() {
+        return self.table;
+    }
+
+    int borderAt(int index) {
+        if (index < 0 || index >= self.count)
+            throw new RangeException("KMP.borderAt: the index is outside the pattern");
+        return (int)self.table[index];
+    }
+
+    int find(String text, int from = 0) {
+        if (text == null)
+            throw new NullPointerException("KMP.find: the text is null");
+        int length = text.length();
+        if (from < 0 || from > length)
+            throw new RangeException("KMP.find: the start is outside the text");
+        int matched = 0;
+        int at = from;
+        while (at < length) {
+            char here = text[at];
+            while (matched > 0 && self.pattern[matched] != here)
+                matched = (int)self.table[matched - 1];
+            if (self.pattern[matched] == here)
+                matched = matched + 1;
+            if (matched == self.count)
+                return at - self.count + 1;
+            at = at + 1;
+        }
+        return -1;
+    }
+
+    Array findAll(String text) {
+        if (text == null)
+            throw new NullPointerException("KMP.findAll: the text is null");
+        Array result = Array.Array();
+        int length = text.length();
+        int matched = 0;
+        int at = 0;
+        while (at < length) {
+            char here = text[at];
+            while (matched > 0 && self.pattern[matched] != here)
+                matched = (int)self.table[matched - 1];
+            if (self.pattern[matched] == here)
+                matched = matched + 1;
+            if (matched == self.count) {
+                result.push_back(at - self.count + 1);
+                matched = (int)self.table[matched - 1];
+            }
+            at = at + 1;
+        }
+        return result;
+    }
+
+    int countOf(String text) {
+        Array places = self.findAll(text);
+        return places.size();
+    }
+
+    // Smallest shift that leaves the pattern unchanged; compare with size() to
+    // test whether the pattern is a repetition of one shorter block.
+    int period() {
+        int border = (int)self.table[self.count - 1];
+        return self.count - border;
+    }
+
+    bool isPeriodic() {
+        return self.count % self.period() == 0;
+    }
+}

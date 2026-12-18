@@ -1,0 +1,24 @@
+package main;
+
+import "IO";
+
+class Probe() {
+    int find(String text) {
+        return 1;
+    }
+
+    int find(String text, int from) {
+        return from + 2;
+    }
+
+    int size() {
+        return 7;
+    }
+}
+
+class Main() {
+    static void main() {
+        Probe probe = new Probe();
+        IO.printf("%d %d %d\n", probe.find("a"), probe.find("b", 3), probe.size());
+    }
+}

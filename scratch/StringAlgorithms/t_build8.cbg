@@ -1,0 +1,17 @@
+package main;
+
+import "IO";
+import "Random";
+
+class Main() {
+    static void main() {
+        Random.seed(4242l);
+        String text = "";
+        int at = 0;
+        while (at < 8000) {
+            text += (char)(97 + Random.randrange(2));
+            at = at + 1;
+        }
+        IO.printf("built %d\n", text.length());
+    }
+}

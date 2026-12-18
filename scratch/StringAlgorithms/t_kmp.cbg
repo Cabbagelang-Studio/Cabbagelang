@@ -1,0 +1,11 @@
+package main;
+
+import "IO";
+import "Algorithms/String/KMP";
+
+class Main() {
+    static void main() {
+        KMP matcher = new KMP("aba");
+        IO.printf("%d\n", matcher.countOf("ababa"));
+    }
+}

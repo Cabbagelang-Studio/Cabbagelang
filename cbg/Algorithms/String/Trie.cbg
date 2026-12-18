@@ -1,0 +1,245 @@
+// MIT License
+//
+// Copyright (c) 2027 Cabbagelang Studio
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+package cbg_algorithms_string;
+
+// Prefix tree over the lowercase letters a to z.
+//
+//   insert(word)             add a word; duplicates are counted
+//   contains(word)           whether the word was inserted
+//   startsWith(prefix)       whether any inserted word begins with the prefix
+//   countOf(word)            how many times the word was inserted
+//   prefixCount(prefix)      how many words begin with the prefix
+//   erase(word)              remove one copy of the word
+//   longestPrefix(text)      length of the longest inserted word that prefixes text
+//   words() / wordsWithPrefix(prefix)   enumerated words in alphabet order
+//
+// Typical use:
+//
+//   import "Algorithms/String/Trie";
+//
+//   Trie tree = new Trie();
+//   tree.insert("cabbage");
+//   tree.startsWith("cab");   // true
+class Trie() {
+
+    private Array next;
+
+    private Array terminal;
+
+    private Array prefix;
+
+    private int nodeCount;
+
+    private int inserted;
+
+    void __init__() {
+        self.next = Array.Array();
+        self.terminal = Array.Array();
+        self.prefix = Array.Array();
+        self.nodeCount = 0;
+        self.inserted = 0;
+        self.grow();
+    }
+
+    void insert(String word) {
+        if (word == null)
+            throw new NullPointerException("Trie.insert: the word is null");
+        int node = 0;
+        int at = 0;
+        while (at < word.length()) {
+            int slot = node * 26 + Trie.indexOf(word[at]);
+            int child = (int)self.next[slot];
+            if (child == 0) {
+                self.grow();
+                child = self.nodeCount - 1;
+                self.next[slot] = child;
+            }
+            node = child;
+            self.prefix[node] = (int)self.prefix[node] + 1;
+            at = at + 1;
+        }
+        self.terminal[node] = (int)self.terminal[node] + 1;
+        self.inserted = self.inserted + 1;
+    }
+
+    bool contains(String word) {
+        int node = self.walk(word);
+        if (node < 0) return false;
+        return (int)self.terminal[node] > 0;
+    }
+
+    bool startsWith(String prefix) {
+        return self.walk(prefix) >= 0;
+    }
+
+    int countOf(String word) {
+        int node = self.walk(word);
+        if (node < 0) return 0;
+        return (int)self.terminal[node];
+    }
+
+    int prefixCount(String prefix) {
+        if (prefix.length() == 0) return self.inserted;
+        int node = self.walk(prefix);
+        if (node < 0) return 0;
+        return (int)self.prefix[node];
+    }
+
+    bool erase(String word) {
+        if (word == null)
+            throw new NullPointerException("Trie.erase: the word is null");
+        int node = self.walk(word);
+        if (node < 0 || (int)self.terminal[node] == 0) return false;
+        self.terminal[node] = (int)self.terminal[node] - 1;
+        self.inserted = self.inserted - 1;
+        node = 0;
+        int at = 0;
+        while (at < word.length()) {
+            node = (int)self.next[node * 26 + Trie.indexOf(word[at])];
+            self.prefix[node] = (int)self.prefix[node] - 1;
+            at = at + 1;
+        }
+        return true;
+    }
+
+    // Length of the longest prefix of text that is an inserted word, zero when
+    // no prefix matches.
+    int longestPrefix(String text) {
+        if (text == null)
+            throw new NullPointerException("Trie.longestPrefix: the text is null");
+        int node = 0;
+        int best = 0;
+        int at = 0;
+        while (at < text.length()) {
+            int slot = node * 26 + Trie.indexOf(text[at]);
+            int child = (int)self.next[slot];
+            if (child == 0) return best;
+            node = child;
+            at = at + 1;
+            if ((int)self.terminal[node] > 0) best = at;
+        }
+        return best;
+    }
+
+    Array words() {
+        Array result = Array.Array();
+        Array path = Array.Array();
+        self.collect(0, path, result);
+        return result;
+    }
+
+    Array wordsWithPrefix(String prefix) {
+        Array result = Array.Array();
+        if (prefix == null)
+            throw new NullPointerException("Trie.wordsWithPrefix: the prefix is null");
+        int node = self.walk(prefix);
+        if (node < 0) return result;
+        Array path = Array.Array();
+        int at = 0;
+        while (at < prefix.length()) {
+            path.push_back((int)prefix[at]);
+            at = at + 1;
+        }
+        self.collect(node, path, result);
+        return result;
+    }
+
+    int size() {
+        return self.inserted;
+    }
+
+    int nodes() {
+        return self.nodeCount;
+    }
+
+    void clear() {
+        self.next.clear();
+        self.terminal.clear();
+        self.prefix.clear();
+        self.nodeCount = 0;
+        self.inserted = 0;
+        self.grow();
+    }
+
+    private int walk(String text) {
+        if (text == null)
+            throw new NullPointerException("Trie: the text is null");
+        int node = 0;
+        int at = 0;
+        while (at < text.length()) {
+            int slot = node * 26 + Trie.indexOf(text[at]);
+            int child = (int)self.next[slot];
+            if (child == 0) return -1;
+            node = child;
+            at = at + 1;
+        }
+        return node;
+    }
+
+    private void collect(int node, Array path, Array result) {
+        int repeat = (int)self.terminal[node];
+        int copy = 0;
+        while (copy < repeat) {
+            result.push_back(Trie.join(path));
+            copy = copy + 1;
+        }
+        int letter = 0;
+        while (letter < 26) {
+            int child = (int)self.next[node * 26 + letter];
+            if (child != 0) {
+                path.push_back(letter + 97);
+                self.collect(child, path, result);
+                path.pop_back();
+            }
+            letter = letter + 1;
+        }
+    }
+
+    private void grow() {
+        int at = 0;
+        while (at < 26) {
+            self.next.push_back(0);
+            at = at + 1;
+        }
+        self.terminal.push_back(0);
+        self.prefix.push_back(0);
+        self.nodeCount = self.nodeCount + 1;
+    }
+
+    private static int indexOf(char letter) {
+        int code = (int)letter - 97;
+        if (code < 0 || code >= 26)
+            throw new ArgumentException("Trie: only the letters a to z are supported");
+        return code;
+    }
+
+    private static String join(Array codes) {
+        String answer = "";
+        int at = 0;
+        while (at < codes.size()) {
+            answer += (char)(int)codes[at];
+            at = at + 1;
+        }
+        return answer;
+    }
+}

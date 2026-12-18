@@ -1,0 +1,529 @@
+package main;
+
+import "IO";
+import "Random";
+import "Algorithms/String";
+
+class Main() {
+
+    static int fails = 0;
+
+    static void fail(String tag, int trial) {
+        IO.printf("fail %s at trial %d\n", tag, trial);
+        Main.fails = Main.fails + 1;
+    }
+
+    static String slice(String text, int start, int length) {
+        String answer = "";
+        int at = start;
+        while (at < start + length) {
+            answer += text[at];
+            at = at + 1;
+        }
+        return answer;
+    }
+
+    static String randomText(int length, int width) {
+        String answer = "";
+        int at = 0;
+        while (at < length) {
+            answer += (char)(97 + Random.randrange(width));
+            at = at + 1;
+        }
+        return answer;
+    }
+
+    static bool same(String text, int left, int right, int length) {
+        int at = 0;
+        while (at < length) {
+            if (text[left + at] != text[right + at]) return false;
+            at = at + 1;
+        }
+        return true;
+    }
+
+    static Array brutePositions(String text, String pattern) {
+        Array result = Array.Array();
+        int n = text.length();
+        int m = pattern.length();
+        int at = 0;
+        while (at + m <= n) {
+            bool ok = true;
+            int k = 0;
+            while (k < m) {
+                if (text[at + k] != pattern[k]) {
+                    ok = false;
+                    break;
+                }
+                k = k + 1;
+            }
+            if (ok) result.push_back(at);
+            at = at + 1;
+        }
+        return result;
+    }
+
+    static Array bruteZ(String text) {
+        int n = text.length();
+        Array z = Array.Array();
+        int at = 0;
+        while (at < n) {
+            z.push_back(0);
+            at = at + 1;
+        }
+        at = 1;
+        while (at < n) {
+            int value = 0;
+            while (at + value < n && text[value] == text[at + value]) value = value + 1;
+            z[at] = value;
+            at = at + 1;
+        }
+        return z;
+    }
+
+    static long brutePalindromes(String text) {
+        long total = 0l;
+        int n = text.length();
+        int left = 0;
+        while (left < n) {
+            int right = left;
+            while (right < n) {
+                bool ok = true;
+                int low = left;
+                int high = right;
+                while (low < high) {
+                    if (text[low] != text[high]) {
+                        ok = false;
+                        break;
+                    }
+                    low = low + 1;
+                    high = high - 1;
+                }
+                if (ok) total = total + 1l;
+                right = right + 1;
+            }
+            left = left + 1;
+        }
+        return total;
+    }
+
+    static int bruteLcp(String text, int left, int right) {
+        int n = text.length();
+        int value = 0;
+        while (left + value < n && right + value < n && text[left + value] == text[right + value])
+            value = value + 1;
+        return value;
+    }
+
+    static int bruteRepeated(String text) {
+        int best = 0;
+        int left = 0;
+        while (left < text.length()) {
+            int right = left + 1;
+            while (right < text.length()) {
+                int value = Main.bruteLcp(text, left, right);
+                if (value > best) best = value;
+                right = right + 1;
+            }
+            left = left + 1;
+        }
+        return best;
+    }
+
+    static long bruteDistinct(String text) {
+        int n = text.length();
+        long total = 0l;
+        int start = 0;
+        while (start < n) {
+            int length = 1;
+            while (start + length <= n) {
+                bool first = true;
+                int other = 0;
+                while (other < start) {
+                    if (other + length <= n && Main.same(text, other, start, length)) {
+                        first = false;
+                        break;
+                    }
+                    other = other + 1;
+                }
+                if (first) total = total + 1l;
+                length = length + 1;
+            }
+            start = start + 1;
+        }
+        return total;
+    }
+
+    static int bruteCommon(String left, String right) {
+        int best = 0;
+        int first = 0;
+        while (first < left.length()) {
+            int second = 0;
+            while (second < right.length()) {
+                int value = 0;
+                while (first + value < left.length() && second + value < right.length()
+                        && left[first + value] == right[second + value])
+                    value = value + 1;
+                if (value > best) best = value;
+                second = second + 1;
+            }
+            first = first + 1;
+        }
+        return best;
+    }
+
+    static int brutePeriod(String text) {
+        int n = text.length();
+        int period = 1;
+        while (period <= n) {
+            bool ok = true;
+            int at = 0;
+            while (at < n) {
+                if (text[at] != text[at % period]) {
+                    ok = false;
+                    break;
+                }
+                at = at + 1;
+            }
+            if (ok) return period;
+            period = period + 1;
+        }
+        return n;
+    }
+
+    static int compareStrings(String left, String right) {
+        int at = 0;
+        while (at < left.length() && at < right.length()) {
+            if (left[at] != right[at]) {
+                if ((int)left[at] < (int)right[at]) return -1;
+                return 1;
+            }
+            at = at + 1;
+        }
+        if (left.length() == right.length()) return 0;
+        if (left.length() < right.length()) return -1;
+        return 1;
+    }
+
+    static void sortStrings(Array values) {
+        int at = 1;
+        while (at < values.size()) {
+            String held = (String)values[at];
+            int place = at - 1;
+            while (place >= 0 && Main.compareStrings((String)values[place], held) > 0) {
+                values[place + 1] = values[place];
+                place = place - 1;
+            }
+            values[place + 1] = held;
+            at = at + 1;
+        }
+    }
+
+    static int compareSuffix(String text, int left, int right) {
+        int n = text.length();
+        int first = left;
+        int second = right;
+        while (first < n && second < n) {
+            if (text[first] != text[second]) {
+                if ((int)text[first] < (int)text[second]) return -1;
+                return 1;
+            }
+            first = first + 1;
+            second = second + 1;
+        }
+        if (first == n && second == n) return 0;
+        if (first == n) return -1;
+        return 1;
+    }
+
+    static void main() {
+        Random.seed(20261218l);
+        int trial = 0;
+        while (trial < 300) {
+            String text = Main.randomText(Random.randrange(14), 3);
+            String pattern = Main.randomText(1 + Random.randrange(4), 3);
+
+            Main.checkKmp(text, pattern, trial);
+            Main.checkManacher(text, trial);
+            Main.checkTrie(text, pattern, trial);
+            Main.checkAcam(text, pattern, trial);
+            Main.checkSa(text, pattern, trial);
+            Main.checkSam(text, pattern, trial);
+            Main.checkZ(text, pattern, trial);
+            trial = trial + 1;
+        }
+        if (Main.fails == 0) IO.printLine("PASS string_stress");
+        else IO.printf("FAILED %d\n", Main.fails);
+    }
+
+    static void checkKmp(String text, String pattern, int trial) {
+        KMP matcher = new KMP(pattern);
+        Array expected = Main.brutePositions(text, pattern);
+        Array found = matcher.findAll(text);
+        if (found.size() != expected.size()) {
+            Main.fail("kmp count", trial);
+            return;
+        }
+        int at = 0;
+        while (at < expected.size()) {
+            if ((int)found[at] != (int)expected[at]) {
+                Main.fail("kmp positions", trial);
+                return;
+            }
+            at = at + 1;
+        }
+        int first = matcher.find(text);
+        if (expected.size() == 0) {
+            if (first != -1) Main.fail("kmp missing", trial);
+        } else {
+            if (first != (int)expected[0]) Main.fail("kmp first", trial);
+        }
+        if (matcher.period() != Main.brutePeriod(pattern)) Main.fail("kmp period", trial);
+    }
+
+    static void checkManacher(String text, int trial) {
+        Manacher scan = new Manacher(text);
+        if (scan.longestLength() != 0) {
+            String longest = scan.longestPalindrome();
+            if (longest.length() != scan.longestLength()) {
+                Main.fail("manacher length", trial);
+                return;
+            }
+            Array places = Main.brutePositions(text, longest);
+            if (places.size() == 0) {
+                Main.fail("manacher content", trial);
+                return;
+            }
+        }
+        long expected = Main.brutePalindromes(text);
+        if (scan.count() != expected) {
+            Main.fail("manacher count", trial);
+            return;
+        }
+        if (text.length() > 0) {
+            int left = Random.randrange(text.length());
+            int right = left + Random.randrange(text.length() - left);
+            bool ok = true;
+            int low = left;
+            int high = right;
+            while (low < high) {
+                if (text[low] != text[high]) {
+                    ok = false;
+                    break;
+                }
+                low = low + 1;
+                high = high - 1;
+            }
+            if (scan.isPalindrome(left, right) != ok) Main.fail("manacher range", trial);
+        }
+    }
+
+    static void checkTrie(String text, String pattern, int trial) {
+        Trie tree = new Trie();
+        Array words = Array.Array();
+        int count = Random.randrange(5);
+        int at = 0;
+        while (at < count) {
+            String word = Main.randomText(1 + Random.randrange(4), 3);
+            tree.insert(word);
+            words.push_back(word);
+            at = at + 1;
+        }
+        at = 0;
+        while (at < words.size()) {
+            String word = (String)words[at];
+            int expected = 0;
+            int other = 0;
+            while (other < words.size()) {
+                if ((String)words[other] == word) expected = expected + 1;
+                other = other + 1;
+            }
+            if (tree.countOf(word) != expected) {
+                Main.fail("trie count", trial);
+                return;
+            }
+            at = at + 1;
+        }
+        int prefixExpected = 0;
+        at = 0;
+        while (at < words.size()) {
+            String word = (String)words[at];
+            bool ok = true;
+            int k = 0;
+            while (k < pattern.length()) {
+                if (k >= word.length() || word[k] != pattern[k]) {
+                    ok = false;
+                    break;
+                }
+                k = k + 1;
+            }
+            if (ok) prefixExpected = prefixExpected + 1;
+            at = at + 1;
+        }
+        if (tree.prefixCount(pattern) != prefixExpected) {
+            Main.fail("trie prefix count", trial);
+            return;
+        }
+        Array listed = tree.words();
+        Array wanted = Array.Array();
+        at = 0;
+        while (at < words.size()) {
+            wanted.push_back(words[at]);
+            at = at + 1;
+        }
+        Main.sortStrings(wanted);
+        if (listed.size() != wanted.size()) {
+            Main.fail("trie words size", trial);
+            return;
+        }
+        at = 0;
+        while (at < listed.size()) {
+            if ((String)listed[at] != (String)wanted[at]) {
+                Main.fail("trie words order", trial);
+                return;
+            }
+            at = at + 1;
+        }
+        int longest = 0;
+        at = 0;
+        while (at < words.size()) {
+            String word = (String)words[at];
+            if (word.length() <= text.length() && word.length() > longest) {
+                int k = 0;
+                bool ok = true;
+                while (k < word.length()) {
+                    if (text[k] != word[k]) {
+                        ok = false;
+                        break;
+                    }
+                    k = k + 1;
+                }
+                if (ok) longest = word.length();
+            }
+            at = at + 1;
+        }
+        if (tree.longestPrefix(text) != longest) Main.fail("trie longest prefix", trial);
+    }
+
+    static void checkAcam(String text, String pattern, int trial) {
+        ACAM machine = new ACAM();
+        Array patterns = Array.Array();
+        int count = Random.randrange(4);
+        int at = 0;
+        while (at < count) {
+            String word = Main.randomText(1 + Random.randrange(3), 3);
+            machine.add(word);
+            patterns.push_back(word);
+            at = at + 1;
+        }
+        machine.build();
+        Array counts = machine.counts(text);
+        at = 0;
+        while (at < patterns.size()) {
+            Array hit = Main.brutePositions(text, (String)patterns[at]);
+            int expected = hit.size();
+            if ((int)counts[at] != expected) {
+                Main.fail("acam counts", trial);
+                return;
+            }
+            at = at + 1;
+        }
+        int total = 0;
+        at = 0;
+        while (at < patterns.size()) {
+            Array more = Main.brutePositions(text, (String)patterns[at]);
+            total = total + more.size();
+            at = at + 1;
+        }
+        if (machine.count(text) != total) Main.fail("acam total", trial);
+    }
+
+    static void checkSa(String text, String pattern, int trial) {
+        SA table = new SA(text);
+        int n = text.length();
+        Array order = table.suffixes();
+        int at = 1;
+        while (at < n) {
+            int current = (int)order[at];
+            int previous = (int)order[at - 1];
+            if (Main.compareSuffix(text, previous, current) >= 0) {
+                Main.fail("sa order", trial);
+                return;
+            }
+            at = at + 1;
+        }
+        long expectedDistinct = Main.bruteDistinct(text);
+        if (table.distinctSubstrings() != expectedDistinct) {
+            Main.fail("sa distinct", trial);
+            return;
+        }
+        if (table.longestRepeatedLength() != Main.bruteRepeated(text)) {
+            Main.fail("sa repeated", trial);
+            return;
+        }
+        Array expected = Main.brutePositions(text, pattern);
+        Array found = table.findAll(pattern);
+        if (found.size() != expected.size()) {
+            Main.fail("sa findAll", trial);
+            return;
+        }
+        at = 0;
+        while (at < expected.size()) {
+            if ((int)found[at] != (int)expected[at]) {
+                Main.fail("sa positions", trial);
+                return;
+            }
+            at = at + 1;
+        }
+        int first = table.find(pattern);
+        if (expected.size() == 0) {
+            if (first != -1) Main.fail("sa missing", trial);
+        } else {
+            if (first != (int)expected[0]) Main.fail("sa first", trial);
+        }
+    }
+
+    static void checkSam(String text, String pattern, int trial) {
+        SAM machine = new SAM(text);
+        if (machine.distinctSubstrings() != Main.bruteDistinct(text))
+            Main.fail("sam distinct", trial);
+        if (machine.longestRepeatedLength() != Main.bruteRepeated(text))
+            Main.fail("sam repeated", trial);
+        Array inside = Main.brutePositions(text, pattern);
+        if (machine.contains(pattern) != (inside.size() > 0))
+            Main.fail("sam contains", trial);
+        if (machine.occurrences(pattern) != inside.size())
+            Main.fail("sam occurrences", trial);
+        int common = machine.longestCommonSubstring(pattern);
+        if (common != Main.bruteCommon(text, pattern))
+            Main.fail("sam common", trial);
+    }
+
+    static void checkZ(String text, String pattern, int trial) {
+        ZFunction scan = new ZFunction(text);
+        Array expected = Main.bruteZ(text);
+        int at = 0;
+        while (at < text.length()) {
+            if (scan.at(at) != (int)expected[at]) {
+                Main.fail("z table", trial);
+                return;
+            }
+            at = at + 1;
+        }
+        if (scan.period() != Main.brutePeriod(text)) Main.fail("z period", trial);
+        Array found = scan.matches(pattern);
+        Array wanted = Main.brutePositions(text, pattern);
+        if (found.size() != wanted.size()) {
+            Main.fail("z matches", trial);
+            return;
+        }
+        at = 0;
+        while (at < wanted.size()) {
+            if ((int)found[at] != (int)wanted[at]) {
+                Main.fail("z positions", trial);
+                return;
+            }
+            at = at + 1;
+        }
+    }
+}

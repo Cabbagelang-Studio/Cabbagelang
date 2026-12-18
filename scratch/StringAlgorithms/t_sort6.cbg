@@ -1,0 +1,19 @@
+package main;
+
+import "IO";
+import "Random";
+import "Algorithms";
+
+class Main() {
+    static void main() {
+        Random.seed(5l);
+        Array values = Array.Array();
+        int at = 0;
+        while (at < 6000) {
+            values.push_back(Random.randrange(1000));
+            at = at + 1;
+        }
+        Algorithms.sort(values.begin(), values.end());
+        IO.printf("sorted %d first %d last %d\n", values.size(), (int)values[0], (int)values[5999]);
+    }
+}

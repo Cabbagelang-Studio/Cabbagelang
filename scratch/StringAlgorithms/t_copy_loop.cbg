@@ -1,0 +1,27 @@
+package main;
+
+import "IO";
+
+class Main() {
+    static Array zeros(int length) {
+        Array values = Array.Array();
+        values.reserve(length);
+        int at = 0;
+        while (at < length) {
+            values.push_back(at);
+            at = at + 1;
+        }
+        return values;
+    }
+
+    static void main() {
+        Array source = Main.zeros(6000);
+        Array target = Main.zeros(6000);
+        int round = 0;
+        while (round < 20) {
+            target = source;
+            round = round + 1;
+        }
+        IO.printf("done %d\n", target.size());
+    }
+}

@@ -1,0 +1,89 @@
+package main;
+
+import "IO";
+
+class Main() {
+    static Array zeros(int length) {
+        Array values = Array.Array();
+        values.reserve(length);
+        int at = 0;
+        while (at < length) {
+            values.push_back(0);
+            at = at + 1;
+        }
+        return values;
+    }
+
+    static Array pass(Array order, Array rank, int step, int n) {
+        Array second = Array.Array();
+        second.reserve(n);
+        int at = n - step;
+        while (at < n) {
+            second.push_back(at);
+            at = at + 1;
+        }
+        int k = 0;
+        while (k < n) {
+            int position = (int)order[k] - step;
+            if (position >= 0) second.push_back(position);
+            k = k + 1;
+        }
+        int classes = 1;
+        k = 0;
+        while (k < n) {
+            if ((int)rank[k] + 1 > classes) classes = (int)rank[k] + 1;
+            k = k + 1;
+        }
+        Array bucket = Main.zeros(classes + 1);
+        k = 0;
+        while (k < n) {
+            int key = (int)rank[(int)second[k]];
+            bucket[key] = (int)bucket[key] + 1;
+            k = k + 1;
+        }
+        int running = 0;
+        k = 0;
+        while (k < classes) {
+            int held = (int)bucket[k];
+            bucket[k] = running;
+            running = running + held;
+            k = k + 1;
+        }
+        Array result = Main.zeros(n);
+        k = 0;
+        while (k < n) {
+            int key = (int)rank[(int)second[k]];
+            int place = (int)bucket[key];
+            result[place] = second[k];
+            bucket[key] = place + 1;
+            k = k + 1;
+        }
+        return result;
+    }
+
+    static void main() {
+        int n = 3000;
+        Array order = Main.zeros(n);
+        Array rank = Main.zeros(n);
+        int at = 0;
+        while (at < n) {
+            order[at] = at;
+            rank[at] = at % 2;
+            at = at + 1;
+        }
+        int step = 1;
+        int round = 0;
+        while (round < 13) {
+            order = Main.pass(order, rank, step, n);
+            rank = Main.zeros(n);
+            at = 0;
+            while (at < n) {
+                rank[(int)order[at]] = at / 2;
+                at = at + 1;
+            }
+            step = step * 2;
+            round = round + 1;
+        }
+        IO.printf("done %d %d\n", order.size(), (int)order[0]);
+    }
+}

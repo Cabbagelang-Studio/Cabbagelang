@@ -1,0 +1,100 @@
+package main;
+
+import "IO";
+import "Algorithms/String";
+
+class Main() {
+
+    static int fails = 0;
+
+    static void check(bool ok, String tag) {
+        if (!ok) {
+            IO.printLine("fail " + tag);
+            Main.fails = Main.fails + 1;
+        }
+    }
+
+    static void checkInt(int actual, int expected, String tag) {
+        if (actual != expected) {
+            IO.printf("fail %s: got %d want %d\n", tag, actual, expected);
+            Main.fails = Main.fails + 1;
+        }
+    }
+
+    static void checkString(String actual, String expected, String tag) {
+        if (actual != expected) {
+            IO.printf("fail %s: got %s want %s\n", tag, actual, expected);
+            Main.fails = Main.fails + 1;
+        }
+    }
+
+    static void main() {
+        KMP matcher = new KMP("aba");
+        Main.checkInt(matcher.countOf("ababa"), 2, "kmp count");
+        Main.checkInt(matcher.find("xxababa"), 2, "kmp find");
+        Main.checkInt(matcher.period(), 2, "kmp period");
+        Main.check(!matcher.isPeriodic(), "kmp not periodic");
+
+        Manacher scan = new Manacher("abacaba");
+        Main.checkString(scan.longestPalindrome(), "abacaba", "manacher longest");
+        Main.checkInt(scan.longestLength(), 7, "manacher length");
+        Main.check(scan.isPalindrome(0, 6), "manacher range");
+
+        Trie tree = new Trie();
+        tree.insert("cab");
+        tree.insert("cabbage");
+        tree.insert("cab");
+        Main.check(tree.contains("cab"), "trie contains");
+        Main.check(!tree.contains("ca"), "trie missing");
+        Main.checkInt(tree.countOf("cab"), 2, "trie duplicates");
+        Main.checkInt(tree.prefixCount("cab"), 3, "trie prefix count");
+        Main.checkInt(tree.longestPrefix("cabbages"), 7, "trie longest prefix");
+        Array listed = tree.words();
+        Main.checkInt(listed.size(), 3, "trie words");
+        Main.check(tree.erase("cab"), "trie erase");
+        Main.checkInt(tree.countOf("cab"), 1, "trie erase count");
+
+        ACAM machine = new ACAM();
+        machine.add("aba");
+        machine.add("ba");
+        machine.build();
+        Main.checkInt(machine.count("ababa"), 4, "acam total");
+        Array counts = machine.counts("ababa");
+        Main.checkInt((int)counts[0], 2, "acam first");
+        Main.checkInt((int)counts[1], 2, "acam second");
+
+        SA table = new SA("cabbage");
+        Main.checkInt(table.size(), 7, "sa size");
+        Main.checkInt(table.find("bb"), 2, "sa find");
+        Array hits = table.findAll("b");
+        Main.checkInt(hits.size(), 2, "sa findAll");
+        String rep = table.longestRepeatedSubstring();
+        Main.check(rep == "a" || rep == "b", "sa repeated");
+        Main.checkLong(table.distinctSubstrings(), 26l, "sa distinct");
+
+        SAM sam = new SAM("ababa");
+        Main.checkInt((int)sam.distinctSubstrings(), 9, "sam distinct");
+        Main.checkInt(sam.occurrences("aba"), 2, "sam occurrences");
+        Main.checkInt(sam.longestCommonSubstring("babca"), 3, "sam common");
+        Main.checkInt(sam.longestRepeatedLength(), 3, "sam repeat");
+
+        ZFunction z = new ZFunction("aabxaab");
+        Main.checkInt(z.at(1), 1, "z at");
+        Main.checkInt(z.longestBorder(), 3, "z border");
+        Main.checkInt(z.period(), 4, "z period");
+        Array found = z.matches("aab");
+        Main.checkInt(found.size(), 2, "z matches");
+        Main.checkInt(z.find("aab"), 0, "z find");
+
+        if (Main.fails == 0) IO.printLine("PASS string_smoke");
+        else IO.printf("FAILED %d\n", Main.fails);
+    }
+
+    static void checkLong(long actual, long expected, String tag) {
+        if (actual != expected) {
+            IO.printf("fail %s: got %ld want %ld\n", tag, actual, expected);
+            Main.fails = Main.fails + 1;
+        }
+    }
+}
+

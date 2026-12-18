@@ -1,0 +1,65 @@
+package main;
+
+import "IO";
+
+class Main() {
+
+    static String codes(Array values) {
+        String answer = "";
+        int at = 0;
+        while (at < values.size()) {
+            answer += (char)(int)values[at];
+            at = at + 1;
+        }
+        return answer;
+    }
+
+    static Array split(String text) {
+        Array answer = Array.Array();
+        int at = 0;
+        while (at < text.length()) {
+            char here = text[at];
+            answer.push_back((int)here);
+            at = at + 1;
+        }
+        return answer;
+    }
+
+    static void main() {
+        String text = "abca";
+        Array codes = Main.split(text);
+        IO.printf("%d %d %d %d\n", (int)codes[0], (int)codes[1], (int)codes[2], (int)codes[3]);
+        IO.printLine(Main.codes(codes));
+
+        Array flat = Array.Array();
+        int at = 0;
+        while (at < 12) {
+            flat.push_back(0);
+            at = at + 1;
+        }
+        flat[5] = 7;
+        IO.printf("%d %d\n", (int)flat[5], (int)flat[0]);
+
+        String built = "";
+        built += (char)1;
+        built += 'x';
+        IO.printf("guard %d len %d\n", (int)built[0], built.length());
+
+        Array grid = Array.Array();
+        grid.push_back(Array.Array(1, 2));
+        Array row = (Array)grid[0];
+        row[0] = 9;
+        IO.printf("row %d stored %d\n", (int)row[0], (int)((Array)grid[0])[0]);
+        grid[1] = Array.Array(3);
+        IO.printf("grid %d\n", (int)((Array)grid[1])[0]);
+
+        int z = 0;
+        Refer slot = z;
+        (int)slot = 4;
+        IO.printf("refer %d\n", z);
+
+        IO.printf("neg %d\n", 0 - 5);
+        IO.printf("div %d\n", (0 - 7) / 2);
+        IO.printLine("done");
+    }
+}

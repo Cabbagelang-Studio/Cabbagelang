@@ -1,0 +1,27 @@
+package main;
+
+import "IO";
+
+class Main() {
+    static Array zeros(int length) {
+        Array values = Array.Array();
+        values.reserve(length);
+        int at = 0;
+        while (at < length) {
+            values.push_back(at);
+            at = at + 1;
+        }
+        return values;
+    }
+
+    static void main() {
+        int round = 0;
+        long total = 0l;
+        while (round < 40) {
+            Array block = Main.zeros(6000);
+            total = total + (long)block.size();
+            round = round + 1;
+        }
+        IO.printf("total %ld\n", total);
+    }
+}

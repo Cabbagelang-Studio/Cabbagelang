@@ -1,0 +1,40 @@
+package main;
+
+import "IO";
+import "Algorithms/String";
+
+class Main() {
+    static String make(int length) {
+        String text = "";
+        int at = 0;
+        while (at < length) {
+            text += (char)(97 + at % 2);
+            at = at + 1;
+        }
+        return text;
+    }
+
+    static Array zeros(int length) {
+        Array values = Array.Array();
+        values.reserve(length);
+        int at = 0;
+        while (at < length) {
+            values.push_back(0);
+            at = at + 1;
+        }
+        return values;
+    }
+
+    static void main() {
+        String text = Main.make(3000);
+        int round = 0;
+        while (round < 40) {
+            Array warm = Main.zeros(20000);
+            warm[0] = round;
+            round = round + 1;
+        }
+        SA table = new SA(text);
+        IO.printf("distinct %ld\n", table.distinctSubstrings());
+        System.exit(0);
+    }
+}

@@ -1,0 +1,53 @@
+package main;
+
+import "IO";
+
+class Holder() {
+    Array data;
+
+    void __init__(Array given) {
+        self.data = given;
+    }
+
+    void bump() {
+        self.data[0] = 5;
+    }
+}
+
+class Main() {
+
+    static void touch(Array values) {
+        values[0] = 42;
+        values.push_back(7);
+    }
+
+    static void main() {
+        Array values = Array.Array(1, 2, 3);
+        Main.touch(values);
+        IO.printf("after touch %d size %d\n", (int)values[0], values.size());
+
+        Holder holder = new Holder(values);
+        holder.bump();
+        IO.printf("after holder %d\n", (int)values[0]);
+
+        Array other = values;
+        other[0] = 99;
+        IO.printf("alias? %d %d\n", (int)values[0], (int)other[0]);
+
+        Array copy = Array.Array();
+        copy.reserve(4);
+        copy.push_back(1);
+        copy.push_back(2);
+        IO.printf("cap %d size %d\n", copy.capacity(), copy.size());
+
+        String left = "abc";
+        String right = "abc";
+        IO.printf("eq %d cmp %d\n", (int)(left == right), (int)(left < right));
+
+        int total = 0;
+        for (int at = 0; at < 5; at = at + 1) total = total + at;
+        IO.printf("total %d\n", total);
+        IO.printf("min %d max %d\n", 3 > 4, 3 < 4);
+        IO.printLine("done");
+    }
+}

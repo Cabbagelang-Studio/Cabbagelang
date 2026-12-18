@@ -1,0 +1,32 @@
+package main;
+
+import "IO";
+import "Algorithms/String/SA";
+
+class Main() {
+    static Array codes(int length, int width) {
+        Array values = Array.Array();
+        int at = 0;
+        int state = 12345;
+        while (at < length) {
+            state = (state * 1103515245 + 12345) % 2147483648;
+            values.push_back(97 + state % width);
+            at = at + 1;
+        }
+        return values;
+    }
+
+    static void main() {
+        int length = 4000;
+        length = 4000;
+        String text = "";
+        Array values = Main.codes(length, 2);
+        int at = 0;
+        while (at < length) {
+            text += (char)(int)values[at];
+            at = at + 1;
+        }
+        SA table = new SA(text);
+        IO.printf("distinct %ld\n", table.distinctSubstrings());
+    }
+}

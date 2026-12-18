@@ -1,0 +1,27 @@
+package main;
+
+import "IO";
+import "Algorithms/String";
+
+class Main() {
+    static String make(int length) {
+        String text = "";
+        int at = 0;
+        while (at < length) {
+            text += (char)(97 + at % 2);
+            at = at + 1;
+        }
+        return text;
+    }
+
+    static void main() {
+        String text = Main.make(6000);
+        try {
+            SA table = new SA(text);
+            IO.printf("distinct %ld\n", table.distinctSubstrings());
+        } catch (Exception error) {
+            IO.printLine("caught " + error.what());
+        }
+        IO.printLine("after");
+    }
+}

@@ -1,0 +1,235 @@
+// MIT License
+//
+// Copyright (c) 2027 Cabbagelang Studio
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+package cbg_algorithms_string;
+
+// Aho-Corasick automaton over the lowercase letters a to z.
+//
+//   add(pattern)       register a pattern and get its identifier back
+//   build()            finish the failure links; call it once before matching
+//   count(text)        total number of occurrences of every pattern
+//   counts(text)       occurrences per pattern, indexed by identifier
+//   contains(text)     whether any registered pattern occurs
+//
+// Typical use:
+//
+//   import "Algorithms/String/ACAM";
+//
+//   ACAM machine = new ACAM();
+//   machine.add("aba");
+//   machine.add("ba");
+//   machine.build();
+//   machine.counts("ababa")[0];   // 2
+class ACAM() {
+
+    private Array next;
+
+    private Array link;
+
+    private Array terminal;
+
+    private Array patternHead;
+
+    private Array patternNext;
+
+    private Array patternNode;
+
+    private Array patternText;
+
+    private Array order;
+
+    private int nodeCount;
+
+    private int patterns;
+
+    private bool built;
+
+    void __init__() {
+        self.next = Array.Array();
+        self.link = Array.Array();
+        self.terminal = Array.Array();
+        self.patternHead = Array.Array();
+        self.patternNext = Array.Array();
+        self.patternNode = Array.Array();
+        self.patternText = Array.Array();
+        self.order = Array.Array();
+        self.nodeCount = 0;
+        self.patterns = 0;
+        self.built = false;
+        self.grow();
+    }
+
+    int add(String pattern) {
+        if (pattern == null)
+            throw new NullPointerException("ACAM.add: the pattern is null");
+        if (pattern.length() == 0)
+            throw new ArgumentException("ACAM.add: the pattern is empty");
+        if (self.built)
+            throw new SystemException("ACAM.add: the automaton is already built");
+        int node = 0;
+        int at = 0;
+        while (at < pattern.length()) {
+            int slot = node * 26 + ACAM.indexOf(pattern[at]);
+            int child = (int)self.next[slot];
+            if (child == 0) {
+                self.grow();
+                child = self.nodeCount - 1;
+                self.next[slot] = child;
+            }
+            node = child;
+            at = at + 1;
+        }
+        int identifier = self.patterns;
+        self.patternNext.push_back((int)self.patternHead[node]);
+        self.patternHead[node] = identifier;
+        self.patternNode.push_back(node);
+        self.patternText.push_back(pattern);
+        self.terminal[node] = (int)self.terminal[node] + 1;
+        self.patterns = identifier + 1;
+        return identifier;
+    }
+
+    void build() {
+        if (self.built) return;
+        self.built = true;
+        self.order = Array.Array();
+        self.order.push_back(0);
+        int head = 0;
+        while (head < self.order.size()) {
+            int node = (int)self.order[head];
+            head = head + 1;
+            int letter = 0;
+            while (letter < 26) {
+                int slot = node * 26 + letter;
+                int child = (int)self.next[slot];
+                if (node == 0) {
+                    if (child != 0) {
+                        self.link[child] = 0;
+                        self.order.push_back(child);
+                    }
+                } else {
+                    int fallback = (int)self.next[(int)self.link[node] * 26 + letter];
+                    if (child == 0) self.next[slot] = fallback;
+                    else {
+                        self.link[child] = fallback;
+                        self.order.push_back(child);
+                    }
+                }
+                letter = letter + 1;
+            }
+        }
+    }
+
+    Array counts(String text) {
+        if (text == null)
+            throw new NullPointerException("ACAM.counts: the text is null");
+        if (!self.built)
+            throw new SystemException("ACAM.counts: build the automaton first");
+        Array visits = ACAM.zeros(self.nodeCount);
+        int node = 0;
+        int at = 0;
+        while (at < text.length()) {
+            node = (int)self.next[node * 26 + ACAM.indexOf(text[at])];
+            visits[node] = (int)visits[node] + 1;
+            at = at + 1;
+        }
+        int k = self.order.size() - 1;
+        while (k > 0) {
+            int here = (int)self.order[k];
+            int parent = (int)self.link[here];
+            visits[parent] = (int)visits[parent] + (int)visits[here];
+            k = k - 1;
+        }
+        Array result = ACAM.zeros(self.patterns);
+        int identifier = 0;
+        while (identifier < self.patterns) {
+            result[identifier] = (int)visits[(int)self.patternNode[identifier]];
+            identifier = identifier + 1;
+        }
+        return result;
+    }
+
+    int count(String text) {
+        Array values = self.counts(text);
+        int total = 0;
+        int at = 0;
+        while (at < values.size()) {
+            total = total + (int)values[at];
+            at = at + 1;
+        }
+        return total;
+    }
+
+    bool contains(String text) {
+        Array values = self.counts(text);
+        int at = 0;
+        while (at < values.size()) {
+            if ((int)values[at] > 0) return true;
+            at = at + 1;
+        }
+        return false;
+    }
+
+    String patternAt(int identifier) {
+        if (identifier < 0 || identifier >= self.patterns)
+            throw new RangeException("ACAM.patternAt: the identifier is outside the pattern list");
+        return (String)self.patternText[identifier];
+    }
+
+    int size() {
+        return self.patterns;
+    }
+
+    int nodes() {
+        return self.nodeCount;
+    }
+
+    private void grow() {
+        int at = 0;
+        while (at < 26) {
+            self.next.push_back(0);
+            at = at + 1;
+        }
+        self.link.push_back(0);
+        self.terminal.push_back(0);
+        self.patternHead.push_back(-1);
+        self.nodeCount = self.nodeCount + 1;
+    }
+
+    private static int indexOf(char letter) {
+        int code = (int)letter - 97;
+        if (code < 0 || code >= 26)
+            throw new ArgumentException("ACAM: only the letters a to z are supported");
+        return code;
+    }
+
+    private static Array zeros(int length) {
+        Array values = Array.Array();
+        values.reserve(length);
+        int at = 0;
+        while (at < length) {
+            values.push_back(0);
+            at = at + 1;
+        }
+        return values;
+    }
+}

@@ -1,0 +1,43 @@
+package main;
+
+import "IO";
+
+class Holder() {
+    Array data;
+
+    void __init__() {
+        self.data = Array.Array();
+    }
+
+    void take(Array source) {
+        self.data = source;
+    }
+
+    int size() {
+        return self.data.size();
+    }
+}
+
+class Main() {
+    static Array zeros(int length) {
+        Array values = Array.Array();
+        values.reserve(length);
+        int at = 0;
+        while (at < length) {
+            values.push_back(at);
+            at = at + 1;
+        }
+        return values;
+    }
+
+    static void main() {
+        Holder holder = new Holder();
+        Array source = Main.zeros(6000);
+        int round = 0;
+        while (round < 30) {
+            holder.take(source);
+            round = round + 1;
+        }
+        IO.printf("done %d\n", holder.size());
+    }
+}

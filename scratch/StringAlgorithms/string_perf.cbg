@@ -1,0 +1,58 @@
+package main;
+
+import "IO";
+import "Random";
+import "Algorithms/String";
+
+class Main() {
+
+    static String randomText(int length, int width) {
+        String answer = "";
+        int at = 0;
+        while (at < length) {
+            answer += (char)(97 + Random.randrange(width));
+            at = at + 1;
+        }
+        return answer;
+    }
+
+    static void main() {
+        Random.seed(4242l);
+        int length = 20000;
+        String text = Main.randomText(length, 2);
+        IO.printf("built %d\n", text.length());
+
+        SA table = new SA(text);
+        IO.printf("sa distinct %ld\n", table.distinctSubstrings());
+
+        SAM machine = new SAM(text);
+        IO.printf("sam distinct %ld states %d\n", machine.distinctSubstrings(), machine.size());
+        IO.printf("same %d\n", (int)(table.distinctSubstrings() == machine.distinctSubstrings()));
+
+        KMP kmp = new KMP("abab");
+        IO.printf("kmp %d\n", kmp.countOf(text));
+
+        ZFunction z = new ZFunction(text);
+        IO.printf("z %d period %d\n", z.countOf("abab"), z.period());
+
+        Manacher scan = new Manacher(text);
+        IO.printf("palindromes %ld longest %d\n", scan.count(), scan.longestLength());
+
+        ACAM automaton = new ACAM();
+        int at = 0;
+        while (at < 20) {
+            automaton.add(Main.randomText(8, 2));
+            at = at + 1;
+        }
+        automaton.build();
+        IO.printf("acam %d nodes %d\n", automaton.count(text), automaton.nodes());
+
+        Trie tree = new Trie();
+        at = 0;
+        while (at < 2000) {
+            tree.insert(Main.randomText(10, 2));
+            at = at + 1;
+        }
+        IO.printf("trie nodes %d words %d prefix %d\n", tree.nodes(), tree.size(), tree.prefixCount("ab"));
+    }
+}

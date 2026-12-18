@@ -1,0 +1,161 @@
+package main;
+
+import "IO";
+import "Random";
+import "Algorithms/String";
+
+class Main() {
+
+    static int fails = 0;
+
+    static void check(bool ok, String tag) {
+        if (!ok) {
+            IO.printLine("fail " + tag);
+            Main.fails = Main.fails + 1;
+        }
+    }
+
+    static void checkInt(int actual, int expected, String tag) {
+        if (actual != expected) {
+            IO.printf("fail %s: got %d want %d\n", tag, actual, expected);
+            Main.fails = Main.fails + 1;
+        }
+    }
+
+    static void checkLong(long actual, long expected, String tag) {
+        if (actual != expected) {
+            IO.printf("fail %s: got %ld want %ld\n", tag, actual, expected);
+            Main.fails = Main.fails + 1;
+        }
+    }
+
+    static String randomText(int length, int width) {
+        String answer = "";
+        int at = 0;
+        while (at < length) {
+            answer += (char)(97 + Random.randrange(width));
+            at = at + 1;
+        }
+        return answer;
+    }
+
+    static void main() {
+        Random.seed(77l);
+
+        KMP longer = new KMP("abcdefgh");
+        Main.checkInt(longer.countOf("abc"), 0, "kmp short text");
+        Main.checkInt(longer.find("abcdefgh"), 0, "kmp match");
+        KMP upper = new KMP("BC");
+        Main.checkInt(upper.countOf("ABCABC"), 2, "kmp uppercase");
+        Array upperHits = upper.findAll("ABCABC");
+        Main.checkInt(upperHits.size(), 2, "kmp upper all");
+        Main.checkInt(upper.find("ABCABC", 2), 4, "kmp from");
+
+        Manacher even = new Manacher("abba");
+        Main.checkInt(even.longestLength(), 4, "manacher even length");
+        String evenText = even.longestPalindrome();
+        Main.check(evenText == "abba" || evenText == "bb", "manacher even content");
+        Manacher blank = new Manacher("");
+        Main.checkInt(blank.longestLength(), 0, "manacher empty length");
+        Main.checkLong(blank.count(), 0l, "manacher empty count");
+        Main.check(blank.longestPalindrome() == "", "manacher empty text");
+
+        Trie tree = new Trie();
+        Array nothing = tree.words();
+        Main.checkInt(nothing.size(), 0, "trie empty words");
+        tree.insert("ab");
+        tree.insert("abc");
+        tree.insert("abd");
+        tree.insert("b");
+        Main.checkInt(tree.prefixCount("ab"), 3, "trie prefix");
+        Array prefixed = tree.wordsWithPrefix("ab");
+        Main.checkInt(prefixed.size(), 3, "trie words prefix");
+        Main.checkInt(tree.nodes(), 6, "trie nodes");
+        Main.check(tree.erase("abc"), "trie erase");
+        Main.check(!tree.erase("abc"), "trie erase twice");
+        Main.checkInt(tree.prefixCount("ab"), 2, "trie prefix after erase");
+        Main.checkInt(tree.longestPrefix("abdomen"), 3, "trie longest");
+        bool rejected = false;
+        try {
+            tree.insert("A");
+        } catch (ArgumentException error) {
+            rejected = true;
+        }
+        Main.check(rejected, "trie rejects uppercase");
+
+        ACAM machine = new ACAM();
+        machine.add("a");
+        machine.add("aa");
+        machine.add("aaa");
+        machine.build();
+        Array counts = machine.counts("aaaa");
+        Main.checkInt((int)counts[0], 4, "acam a");
+        Main.checkInt((int)counts[1], 3, "acam aa");
+        Main.checkInt((int)counts[2], 2, "acam aaa");
+        Main.checkInt(machine.count("aaaa"), 9, "acam total");
+        Main.check(machine.patternAt(2) == "aaa", "acam pattern text");
+        Main.checkInt(machine.nodes(), 4, "acam nodes");
+        bool blocked = false;
+        try {
+            machine.add("b");
+        } catch (SystemException error) {
+            blocked = true;
+        }
+        Main.check(blocked, "acam add after build");
+
+        SA empty = new SA("");
+        Main.checkInt(empty.size(), 0, "sa empty size");
+        Main.checkLong(empty.distinctSubstrings(), 0l, "sa empty distinct");
+        Main.checkInt(empty.find("a"), -1, "sa empty find");
+        SA repeated = new SA("aaaa");
+        Array pairs = repeated.findAll("aa");
+        Main.checkInt(pairs.size(), 3, "sa repeated all");
+        Main.checkInt(repeated.find("aa"), 0, "sa repeated first");
+        Main.checkInt(repeated.longestRepeatedLength(), 3, "sa repeated length");
+        Main.checkLong(repeated.distinctSubstrings(), 4l, "sa repeated distinct");
+        SA upperTable = new SA("ABCAB");
+        Main.checkInt(upperTable.find("CAB"), 2, "sa uppercase");
+
+        SAM emptySam = new SAM("");
+        Main.checkLong(emptySam.distinctSubstrings(), 0l, "sam empty distinct");
+        Main.checkInt(emptySam.occurrences("a"), 0, "sam empty occurrences");
+        Main.check(!emptySam.contains("a"), "sam empty contains");
+        Main.checkInt(emptySam.longestCommonSubstring("abc"), 0, "sam empty common");
+        bool refused = false;
+        try {
+            SAM upperSam = new SAM("ABC");
+        } catch (ArgumentException error) {
+            refused = true;
+        }
+        Main.check(refused, "sam rejects uppercase");
+
+        ZFunction blankZ = new ZFunction("");
+        Main.checkInt(blankZ.size(), 0, "z empty size");
+        Main.checkInt(blankZ.period(), 0, "z empty period");
+        Main.check(!blankZ.isPeriodic(), "z empty periodic");
+        Main.checkInt(blankZ.find("a"), -1, "z empty find");
+        ZFunction periodic = new ZFunction("abcabcabc");
+        Main.checkInt(periodic.longestBorder(), 6, "z border");
+        Main.checkInt(periodic.period(), 3, "z period");
+        Main.check(periodic.isPeriodic(), "z periodic");
+        Main.checkInt(periodic.countOf("abc"), 3, "z count");
+        Array found = ZFunction.search("bca", "abcabcabc");
+        Main.checkInt(found.size(), 2, "z static search");
+
+        String big = Main.randomText(600, 4);
+        SA bigTable = new SA(big);
+        SAM bigSam = new SAM(big);
+        Main.check(bigTable.distinctSubstrings() == bigSam.distinctSubstrings(), "large distinct");
+        Main.checkInt(bigTable.longestRepeatedLength(), bigSam.longestRepeatedLength(), "large repeated");
+        Array bigHits = bigTable.findAll("ab");
+        Main.checkInt(bigHits.size(), bigSam.occurrences("ab"), "large occurrences");
+        KMP bigKmp = new KMP("ab");
+        Main.checkInt(bigKmp.countOf(big), bigHits.size(), "large kmp");
+        ZFunction bigZ = new ZFunction(big);
+        Main.checkInt(bigZ.countOf("ab"), bigHits.size(), "large z");
+
+        if (Main.fails == 0) IO.printLine("PASS string_edge");
+        else IO.printf("FAILED %d\n", Main.fails);
+    }
+}
+

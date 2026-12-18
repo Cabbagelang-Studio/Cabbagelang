@@ -1,0 +1,33 @@
+package main;
+
+import "IO";
+import "Algorithms/String/SA";
+
+class Main() {
+
+    static String part(String text, int start) {
+        String answer = "";
+        int at = start;
+        while (at < text.length()) {
+            answer += text[at];
+            at = at + 1;
+        }
+        return answer;
+    }
+
+    static void main() {
+        String text = "cabbage";
+        SA table = new SA(text);
+        Array suffixes = table.suffixes();
+        Array lcp = table.lcp();
+        Array ranks = table.ranks();
+        int at = 0;
+        while (at < table.size()) {
+            IO.printf("%d: %s rank=%d lcp=%d\n", (int)suffixes[at], Main.part(text, (int)suffixes[at]), (int)ranks[(int)suffixes[at]], (int)lcp[at]);
+            at = at + 1;
+        }
+        IO.printf("find bb = %d\n", table.find("bb"));
+        IO.printf("find a = %d\n", table.find("a"));
+        IO.printf("find age = %d\n", table.find("age"));
+    }
+}

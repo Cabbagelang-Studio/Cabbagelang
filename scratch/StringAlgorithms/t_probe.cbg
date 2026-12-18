@@ -1,0 +1,22 @@
+package main;
+
+import "IO";
+import "SAProbe";
+
+class Main() {
+    static String make(int length) {
+        String text = "";
+        int at = 0;
+        while (at < length) {
+            text += (char)(97 + at % 2);
+            at = at + 1;
+        }
+        return text;
+    }
+
+    static void main() {
+        String text = Main.make(6000);
+        SAProbe probe = new SAProbe(text);
+        IO.printf("distinct %ld\n", probe.distinctSubstrings());
+    }
+}

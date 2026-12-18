@@ -1,0 +1,34 @@
+package main;
+
+import "IO";
+import "Random";
+import "Algorithms/String";
+
+class Main() {
+    static String build(int length) {
+        Random.seed(4242l);
+        String text = "";
+        int at = 0;
+        while (at < length) {
+            text += (char)(97 + Random.randrange(2));
+            at = at + 1;
+        }
+        return text;
+    }
+
+    static void mark(String line) {
+        System.system("cmd /c echo " + line + " >> scratch\\other_big.txt");
+    }
+
+    static void main() {
+        String text = Main.build(10000);
+        Main.mark("text");
+        SAM machine = new SAM(text);
+        Main.mark(IO.strPrintf("sam %ld", machine.distinctSubstrings()));
+        KMP matcher = new KMP(text);
+        Main.mark(IO.strPrintf("kmp %d", matcher.size()));
+        Manacher scan = new Manacher(text);
+        Main.mark(IO.strPrintf("manacher %d", scan.longestLength()));
+        Main.mark("all done");
+    }
+}

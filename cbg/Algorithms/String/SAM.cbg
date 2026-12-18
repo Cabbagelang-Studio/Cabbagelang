@@ -1,0 +1,233 @@
+// MIT License
+//
+// Copyright (c) 2027 Cabbagelang Studio
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+package cbg_algorithms_string;
+
+// Suffix automaton over the lowercase letters a to z, with end position counts.
+//
+//   distinctSubstrings()        number of distinct substrings
+//   contains(pattern)           whether the pattern is a substring
+//   occurrences(pattern)        how many times the pattern occurs
+//   longestCommonSubstring(other)   longest substring shared with another text
+//   longestRepeatedLength()     length of the longest repeated substring
+//
+// Typical use:
+//
+//   import "Algorithms/String/SAM";
+//
+//   SAM machine = new SAM("ababa");
+//   machine.occurrences("aba");   // 2
+//   machine.distinctSubstrings(); // 9
+class SAM() {
+
+    private Array next;
+
+    private Array link;
+
+    private Array length;
+
+    private Array occ;
+
+    private int states;
+
+    void __init__(String text) {
+        if (text == null)
+            throw new NullPointerException("SAM: the text is null");
+        int count = text.length();
+        int maximum = count * 2 + 2;
+        if (maximum < 4) maximum = 4;
+        self.next = SAM.zeros(26 * maximum);
+        self.link = SAM.zeros(maximum);
+        self.length = SAM.zeros(maximum);
+        self.occ = SAM.zeros(maximum);
+        self.states = 1;
+        self.link[0] = -1;
+        int last = 0;
+        int at = 0;
+        while (at < count) {
+            last = self.extend(last, SAM.indexOf(text[at]));
+            at = at + 1;
+        }
+        self.propagate(count);
+    }
+
+    int size() {
+        return self.states;
+    }
+
+    long distinctSubstrings() {
+        long total = 0l;
+        int state = 1;
+        while (state < self.states) {
+            total = total + (long)(int)self.length[state] - (long)(int)self.length[(int)self.link[state]];
+            state = state + 1;
+        }
+        return total;
+    }
+
+    bool contains(String pattern) {
+        return self.walk(pattern) >= 0;
+    }
+
+    int occurrences(String pattern) {
+        int state = self.walk(pattern);
+        if (state < 0) return 0;
+        return (int)self.occ[state];
+    }
+
+    int longestCommonSubstring(String other) {
+        if (other == null)
+            throw new NullPointerException("SAM.longestCommonSubstring: the text is null");
+        int best = 0;
+        int current = 0;
+        int state = 0;
+        int at = 0;
+        while (at < other.length()) {
+            int letter = SAM.indexOf(other[at]);
+            while (state != 0 && (int)self.next[state * 26 + letter] == 0) {
+                state = (int)self.link[state];
+                current = (int)self.length[state];
+            }
+            int child = (int)self.next[state * 26 + letter];
+            if (child != 0) {
+                state = child;
+                current = current + 1;
+            } else {
+                state = 0;
+                current = 0;
+            }
+            if (current > best) best = current;
+            at = at + 1;
+        }
+        return best;
+    }
+
+    int longestRepeatedLength() {
+        int best = 0;
+        int state = 1;
+        while (state < self.states) {
+            if ((int)self.occ[state] >= 2 && (int)self.length[state] > best)
+                best = (int)self.length[state];
+            state = state + 1;
+        }
+        return best;
+    }
+
+    private int extend(int last, int letter) {
+        int current = self.states;
+        self.states = current + 1;
+        self.length[current] = (int)self.length[last] + 1;
+        self.occ[current] = 1;
+        int state = last;
+        while (state != -1 && (int)self.next[state * 26 + letter] == 0) {
+            self.next[state * 26 + letter] = current;
+            state = (int)self.link[state];
+        }
+        if (state == -1) {
+            self.link[current] = 0;
+            return current;
+        }
+        int target = (int)self.next[state * 26 + letter];
+        if ((int)self.length[state] + 1 == (int)self.length[target]) {
+            self.link[current] = target;
+            return current;
+        }
+        int clone = self.states;
+        self.states = clone + 1;
+        self.length[clone] = (int)self.length[state] + 1;
+        self.occ[clone] = 0;
+        int k = 0;
+        while (k < 26) {
+            self.next[clone * 26 + k] = self.next[target * 26 + k];
+            k = k + 1;
+        }
+        self.link[clone] = self.link[target];
+        while (state != -1 && (int)self.next[state * 26 + letter] == target) {
+            self.next[state * 26 + letter] = clone;
+            state = (int)self.link[state];
+        }
+        self.link[target] = clone;
+        self.link[current] = clone;
+        return current;
+    }
+
+    private void propagate(int count) {
+        Array bucket = SAM.zeros(count + 1);
+        int at = 0;
+        while (at < self.states) {
+            int length = (int)self.length[at];
+            bucket[length] = (int)bucket[length] + 1;
+            at = at + 1;
+        }
+        at = 1;
+        while (at <= count) {
+            bucket[at] = (int)bucket[at] + (int)bucket[at - 1];
+            at = at + 1;
+        }
+        Array order = SAM.zeros(self.states);
+        at = 0;
+        while (at < self.states) {
+            int length = (int)self.length[at];
+            bucket[length] = (int)bucket[length] - 1;
+            order[(int)bucket[length]] = at;
+            at = at + 1;
+        }
+        int k = self.states - 1;
+        while (k > 0) {
+            int state = (int)order[k];
+            int parent = (int)self.link[state];
+            if (parent >= 0) self.occ[parent] = (int)self.occ[parent] + (int)self.occ[state];
+            k = k - 1;
+        }
+    }
+
+    private int walk(String pattern) {
+        if (pattern == null)
+            throw new NullPointerException("SAM: the pattern is null");
+        int state = 0;
+        int at = 0;
+        while (at < pattern.length()) {
+            state = (int)self.next[state * 26 + SAM.indexOf(pattern[at])];
+            if (state == 0) return -1;
+            at = at + 1;
+        }
+        return state;
+    }
+
+    private static int indexOf(char letter) {
+        int code = (int)letter - 97;
+        if (code < 0 || code >= 26)
+            throw new ArgumentException("SAM: only the letters a to z are supported");
+        return code;
+    }
+
+    private static Array zeros(int length) {
+        Array values = Array.Array();
+        values.reserve(length);
+        int at = 0;
+        while (at < length) {
+            values.push_back(0);
+            at = at + 1;
+        }
+        return values;
+    }
+}

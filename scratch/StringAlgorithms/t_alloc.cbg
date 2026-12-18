@@ -1,0 +1,44 @@
+package main;
+
+import "IO";
+
+class Holder() {
+    Array data;
+
+    void __init__() {
+        self.data = Array.Array();
+    }
+
+    void take(Array source) {
+        self.data = source;
+    }
+}
+
+class Main() {
+    static Array zeros(int length) {
+        Array values = Array.Array();
+        values.reserve(length);
+        int at = 0;
+        while (at < length) {
+            values.push_back(0);
+            at = at + 1;
+        }
+        return values;
+    }
+
+    static void mark(String line) {
+        System.system("cmd /c echo " + line + " >> scratch\\t_alloc.txt");
+    }
+
+    static void main() {
+        Holder holder = new Holder();
+        int round = 0;
+        while (round < 400) {
+            Array fresh = Main.zeros(3000);
+            holder.take(fresh);
+            if (round % 50 == 0) Main.mark(IO.strPrintf("round %d", round));
+            round = round + 1;
+        }
+        Main.mark("all done");
+    }
+}

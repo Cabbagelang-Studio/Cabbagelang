@@ -1,0 +1,212 @@
+package main;
+
+import "IO";
+
+class SLite() {
+    static void mark(String line) {
+        System.system("cmd /c echo " + line + " >> scratch\\slite.txt");
+    }
+
+    static Array zeros(int length) {
+        Array values = Array.Array();
+        values.reserve(length);
+        int at = 0;
+        while (at < length) {
+            values.push_back(0);
+            at = at + 1;
+        }
+        return values;
+    }
+
+    static Array codesOf(String text) {
+        Array codes = Array.Array();
+        codes.reserve(text.length());
+        int at = 0;
+        while (at < text.length()) {
+            codes.push_back((int)text[at]);
+            at = at + 1;
+        }
+        return codes;
+    }
+
+    static void run(String text) {
+        int n = text.length();
+        Array codes = SLite.codesOf(text);
+        SLite.mark("codes");
+        Array order = SLite.zeros(n);
+        Array rank = SLite.zeros(n);
+        SLite.mark("alloc");
+        int at = 0;
+        int fromCodes = 0;
+        int classes = 3;
+        SLite.mark("start");
+        if (fromCodes == 0) {
+            at = 0;
+            while (at < n) {
+                order[at] = at;
+                rank[at] = at % 2;
+                at = at + 1;
+            }
+            SLite.mark("identity init");
+        }
+        int width = 1;
+        while (fromCodes == 1 && at < n) {
+            if ((int)codes[at] + 1 > width) width = (int)codes[at] + 1;
+            at = at + 1;
+        }
+        SLite.mark("width");
+        Array starts = SLite.zeros(width + 1);
+        at = 0;
+        while (fromCodes == 1 && at < n) {
+            int key = (int)codes[at];
+            starts[key] = (int)starts[key] + 1;
+            at = at + 1;
+        }
+        SLite.mark("count");
+        int running = 0;
+        at = 0;
+        while (fromCodes == 1 && at < width) {
+            int held = (int)starts[at];
+            starts[at] = running;
+            running = running + held;
+            at = at + 1;
+        }
+        SLite.mark("prefix");
+        at = 0;
+        while (fromCodes == 1 && at < n) {
+            int key = (int)codes[at];
+            int place = (int)starts[key];
+            order[place] = at;
+            starts[key] = place + 1;
+            at = at + 1;
+        }
+        SLite.mark("scatter");
+        at = 0;
+        while (fromCodes == 1 && at < n) {
+            if (at == 0) classes = classes + 1;
+            else {
+                int current = (int)order[at];
+                int previous = (int)order[at - 1];
+                if ((int)codes[current] != (int)codes[previous]) classes = classes + 1;
+            }
+            rank[(int)order[at]] = classes - 1;
+            at = at + 1;
+        }
+        SLite.mark(IO.strPrintf("rank classes %d", classes));
+
+        int step = 1;
+        while (step < n && classes < n) {
+            SLite.mark(IO.strPrintf("pass step %d", step));
+            Array second = Array.Array();
+            second.reserve(n);
+            at = n - step;
+            while (at < n) {
+                second.push_back(at);
+                at = at + 1;
+            }
+            int k = 0;
+            while (k < n) {
+                int position = (int)order[k] - step;
+                if (position >= 0) second.push_back(position);
+                k = k + 1;
+            }
+            SLite.mark("second");
+            int span = 1;
+            k = 0;
+            while (k < n) {
+                if ((int)rank[k] + 1 > span) span = (int)rank[k] + 1;
+                k = k + 1;
+            }
+            Array bucket = SLite.zeros(span + 1);
+            k = 0;
+            while (k < n) {
+                int key = (int)rank[(int)second[k]];
+                bucket[key] = (int)bucket[key] + 1;
+                k = k + 1;
+            }
+            SLite.mark("bucket count");
+            running = 0;
+            k = 0;
+            while (k < span) {
+                int held = (int)bucket[k];
+                bucket[k] = running;
+                running = running + held;
+                k = k + 1;
+            }
+            SLite.mark("bucket prefix");
+            Array result = SLite.zeros(n);
+            k = 0;
+            while (k < n) {
+                int key = (int)rank[(int)second[k]];
+                int place = (int)bucket[key];
+                result[place] = second[k];
+                bucket[key] = place + 1;
+                k = k + 1;
+            }
+            SLite.mark("result");
+            Array nextRank = SLite.zeros(n);
+            classes = 1;
+            nextRank[(int)result[0]] = 0;
+            k = 1;
+            while (k < n) {
+                int current = (int)result[k];
+                int previous = (int)result[k - 1];
+                int different = 0;
+                if ((int)rank[current] != (int)rank[previous]) different = 1;
+                else {
+                    int currentSecond = -1;
+                    int previousSecond = -1;
+                    if (current + step < n) currentSecond = (int)rank[current + step];
+                    if (previous + step < n) previousSecond = (int)rank[previous + step];
+                    if (currentSecond != previousSecond) different = 1;
+                }
+                if (different == 1) classes = classes + 1;
+                nextRank[current] = classes - 1;
+                k = k + 1;
+            }
+            order = result;
+            rank = nextRank;
+            step = step * 2;
+            SLite.mark(IO.strPrintf("pass done classes %d", classes));
+        }
+
+        SLite.mark("kasai start");
+        Array common = SLite.zeros(n);
+        int matched = 0;
+        at = 0;
+        while (at < n) {
+            int place = (int)rank[at];
+            if (place == 0) {
+                matched = 0;
+                at = at + 1;
+                continue;
+            }
+            int other = (int)order[place - 1];
+            while (at + matched < n && other + matched < n
+                    && (int)codes[at + matched] == (int)codes[other + matched])
+                matched = matched + 1;
+            common[place] = matched;
+            if (matched > 0) matched = matched - 1;
+            at = at + 1;
+        }
+        SLite.mark("kasai done");
+    }
+}
+
+class Main() {
+    static String make(int length) {
+        String text = "";
+        int at = 0;
+        while (at < length) {
+            text += (char)(97 + at % 2);
+            at = at + 1;
+        }
+        return text;
+    }
+
+    static void main() {
+        String text = Main.make(3000);
+        SLite.run(text);
+        System.exit(0);
+    }
+}
