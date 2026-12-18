@@ -58,6 +58,10 @@ SOFTWARE.
 #include <variant>
 #include <vector>
 #include <filesystem>
+
+// Cabbagelang customize
+#include <log/log.h>
+
 #endif
 
 #ifndef ARGPARSE_CUSTOM_STRTOF
@@ -1648,7 +1652,7 @@ public:
           .action([&](const auto & /*unused*/) {
             os << help().str();
             if (m_exit_on_default_arguments) {
-              std::exit(0);
+              compiler_exit(0); // Cabbagelang customized
             }
           })
           .default_value(false)
@@ -1661,7 +1665,7 @@ public:
           .action([&](const auto & /*unused*/) {
             os << m_version << std::endl;
             if (m_exit_on_default_arguments) {
-              std::exit(0);
+              compiler_exit(0); // Cabbagelang customized
             }
           })
           .default_value(false)

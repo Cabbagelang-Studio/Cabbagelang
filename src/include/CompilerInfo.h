@@ -28,7 +28,7 @@
 #define LANGUAGE "Cabbagelang"
 #define PROGRAM_NAME "cabbage"
 #define COMPILER_NAME LANGUAGE + "Compiler (" + cabbage + ")"
-#define VERSION "4.0.1b1"
+#define VERSION "4.0.1"
 #define FULL_NAME COMPILER_NAME + " " + VERSION
 #define PRODUCER "Cabbagelang Studio"
 #define FOUNDER "Kangbo Hua"
