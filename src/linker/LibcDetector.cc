@@ -70,7 +70,54 @@ std::string getLibcSoPath() {
     return {};
 }
 
-std::vector<std::string> buildCandidateDirs(const std::string& libcSoDir) {    std::unordered_set<std::string> dirSet;
+#ifdef __linux__
+// The ELF interpreter a dynamic executable needs (-dynamic-linker). It is
+// mapped into the running compiler, so /proc/self/maps names the exact file the
+// host uses; the candidate list is the fallback for a statically built one.
+std::string getDynamicLinkerPath() {
+    std::ifstream maps("/proc/self/maps");
+    if (maps.is_open()) {
+        std::string line;
+        while (std::getline(maps, line)) {
+            size_t lastSpace = line.find_last_of(" \t");
+            if (lastSpace == std::string::npos)
+                continue;
+            std::string path = line.substr(lastSpace + 1);
+            path.erase(std::remove_if(path.begin(), path.end(),
+                                      [](unsigned char ch) { return std::isspace(ch); }),
+                       path.end());
+            if (path.empty() || path[0] != '/')
+                continue;
+            std::string name = std::filesystem::path(path).filename().string();
+            if (name.rfind("ld-", 0) == 0 && name.find(".so") != std::string::npos &&
+                fileExists(path))
+                return path;
+        }
+    }
+
+    const std::vector<std::string> candidates = {
+        "/lib64/ld-linux-x86-64.so.2",
+        "/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2",
+        "/lib/aarch64-linux-gnu/ld-linux-aarch64.so.1",
+        "/lib/ld-linux-aarch64.so.1",
+        "/lib/arm-linux-gnueabihf/ld-linux-armhf.so.3",
+        "/lib/ld-linux-armhf.so.3",
+        "/lib/i386-linux-gnu/ld-linux.so.2",
+        "/lib/ld-linux.so.2",
+        "/lib/riscv64-linux-gnu/ld-linux-riscv64-lp64d.so.1",
+        "/lib/powerpc64le-linux-gnu/ld64.so.2",
+        "/lib/s390x-linux-gnu/ld64.so.1"
+    };
+    for (const std::string& candidate : candidates) {
+        if (std::filesystem::exists(candidate))
+            return candidate;
+    }
+    return {};
+}
+#endif
+
+std::vector<std::string> buildCandidateDirs(const std::string& libcSoDir) {
+    std::unordered_set<std::string> dirSet;
     if (!libcSoDir.empty())
         dirSet.insert(libcSoDir);
 
@@ -234,6 +281,7 @@ LibcPaths LibcDetector::detect() {
 #endif
 
 #ifdef __linux__
+    paths.dynamic_linker_path = getDynamicLinkerPath();
     std::string libcSo = getLibcSoPath();
     std::string libcSoDir;
     if (!libcSo.empty()) {

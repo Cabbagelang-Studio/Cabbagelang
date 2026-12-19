@@ -43,7 +43,7 @@ namespace linker {
 class Linker {
     public:
         Linker();
-        void link(std::vector<std::string> objects, std::string output);
+        void link(std::vector<std::string> objects, std::string output, bool dynamic = false);
     private:
         LibcPaths libcPaths;
 };

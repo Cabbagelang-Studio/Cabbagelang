@@ -46,6 +46,9 @@ void init() {
     cabbage.add_argument("--asm")
         .help("Only generate the assembly file.")
         .flag();
+    cabbage.add_argument("--dynamic")
+        .help("Link against the shared C library instead of a static executable; required for Tk and anything else that dlopen()s on Linux.")
+        .flag();
     cabbage.add_argument("--no-cache")
         .help("Ignore .__cbg_cache and rebuild from scratch.")
         .flag();

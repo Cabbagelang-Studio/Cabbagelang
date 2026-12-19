@@ -107,7 +107,7 @@ int run() {
         if (useCache) buildCache.commit(cacheKey, object, compiler::Compiler::compiled_files());
     }
 
-    mainLinker.link({utils::to_utf8(object)}, output);
+    mainLinker.link({utils::to_utf8(object)}, output, args::cabbage["--dynamic"] == true);
 
     if (!cached) {
         std::error_code ec;

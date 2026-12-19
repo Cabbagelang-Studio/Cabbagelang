@@ -150,20 +150,34 @@ Linker::Linker() {
     libcPaths = libcDetector.detect();
 }
 
-void Linker::link(std::vector<std::string> objects, std::string output) {
+void Linker::link(std::vector<std::string> objects, std::string output, bool dynamic) {
     std::string gcLibDir = findGcLibDir();
     if (gcLibDir.empty())
         compiler_fatal("Cannot find %s. Build the project with `make`, or set CABBAGELANG_LIB_DIR to the directory that contains it.", GC_LIB_FILE);
 
 #if defined(_WIN32)
+    (void)dynamic;
     linkWithDriver(libcPaths, objects, output, gcLibDir);
     return;
 #else
 
+    if (dynamic && libcPaths.dynamic_linker_path.empty())
+        compiler_fatal("Cannot find the ELF dynamic loader (ld-linux*.so*) needed by --dynamic; "
+                       "install the base C runtime for this distribution.");
+
     std::vector<const char*> args = {"ld.lld"};
     args.push_back("-o");
     args.push_back(output.data());
-    args.push_back("-static");
+    if (dynamic) {
+        // A static executable that dlopen()s a shared library maps a second
+        // glibc into the process (Tk/Tcl does exactly that), and the two
+        // allocators/locales then collide. -no-pie keeps crt1.o usable.
+        args.push_back("-no-pie");
+        args.push_back("-dynamic-linker");
+        args.push_back(libcPaths.dynamic_linker_path.c_str());
+    } else {
+        args.push_back("-static");
+    }
 
     for (const std::string& path : libcPaths.search_paths) {
         args.push_back("-L");

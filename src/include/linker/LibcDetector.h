@@ -43,6 +43,7 @@ struct LibcPaths {
     std::string crt1_path;
     std::string crti_path;
     std::string crtn_path;
+    std::string dynamic_linker_path;
     std::vector<std::string> search_paths;
 
     std::string driver_path;
