@@ -78,7 +78,7 @@ class Main() {
 
 Beyond arrays, the standard library ships ordered and unordered sets and maps, `Deque`, `Stack`, `Queue`, `PriorityQueue`, `BitSet`, arbitrary-precision `BigInt`, `DSU`, `Graph` with shortest paths, spanning trees, topological order and components, `ModInt`, and `SparseTable` — enough for most contest-style algorithm work without reaching for C.
 
-## Getting Started
+## Setup
 
 ### Requirements
 
@@ -88,7 +88,43 @@ Beyond arrays, the standard library ships ordered and unordered sets and maps, `
 - libffi development files (`ffi.h` and `libffi`)
 - On Windows: MinGW-w64 (for `bin/gcc.exe`, used to build the runtime and link generated programs) and Visual Studio 2022
 
-### Building
+On Debian or Ubuntu the Linux build dependencies are:
+
+```bash
+sudo apt install build-essential cmake libffi-dev llvm-dev liblld-dev
+```
+
+### Install
+
+Build the compiler and install it in one step:
+
+```bash
+make && sudo ./install.sh
+```
+
+`make` produces `./cabbage` and `./libcabbagelang_gc.a` in the repository root; `install.sh` then installs the whole runtime layout under `/usr/local`:
+
+| Path | Contents |
+| --- | --- |
+| `/usr/local/lib/cabbage/cabbage` | the compiler |
+| `/usr/local/lib/cabbage/libcabbagelang_gc.a` | GC and C runtime, used at link time |
+| `/usr/local/lib/cabbage/cbg/` | the standard library |
+| `/usr/local/lib/cabbage/lang/`, `config.ini` | diagnostic messages and configuration |
+| `/usr/local/bin/cabbage` | symlink to the compiler |
+
+Afterwards `cabbage` is on `PATH` and works from any directory. Installer options:
+
+```bash
+./install.sh --help                     # all options
+sudo ./install.sh --prefix /usr         # install under /usr instead of /usr/local
+sudo ./install.sh --skip-build          # reuse an existing build
+./install.sh --destdir /tmp/stage       # stage a package tree, touch nothing
+sudo ./install.sh --uninstall           # remove an installation
+```
+
+`install.sh` is a plain POSIX shell script; read it before running it if you want to do the same steps by hand.
+
+### Build Only
 
 Linux:
 
@@ -112,6 +148,8 @@ set LLVM_DIR=D:/llvm
 set CABBAGELANG_MINGW=D:/MinGW64
 ```
 
+### Runtime Layout
+
 The compiler and its runtime resources must live together:
 
 - `cabbage` (`cabbage.exe` on Windows)
@@ -119,7 +157,7 @@ The compiler and its runtime resources must live together:
 - `config.ini` and `lang/en_US.lang` (diagnostic messages)
 - `libcabbagelang_gc.a` (used at link time; its directory can also be set with `CABBAGELANG_LIB_DIR`)
 
-`cbg/`, `config.ini`, and `lang/` are looked up next to the executable (`config.ini` and import paths also check the current directory first), so running `./cabbage` from the repo root just works. If startup reports a missing language file, check that these items sit beside `cabbage`.
+`cbg/`, `config.ini`, and `lang/` are looked up next to the executable (`config.ini` and import paths also check the current directory first), so running `./cabbage` from the repo root just works, and an installation only has to keep the files beside the real binary. If startup reports a missing language file, check that these items sit beside `cabbage`.
 
 ### First Program
 
@@ -137,7 +175,7 @@ class Main() {
 ```
 
 ```bash
-$ ./cabbage hello.cbg
+$ cabbage hello.cbg
 $ ./hello              # Windows: .\hello.exe
 Hello, cabbage!
 ```
@@ -145,7 +183,7 @@ Hello, cabbage!
 `cabbage` compiles and links a `.cbg` file into an executable of the same name; use `-o` to rename it:
 
 ```bash
-$ ./cabbage hello.cbg -o greetings
+$ cabbage hello.cbg -o greetings
 $ ./greetings
 ```
 
@@ -464,6 +502,7 @@ Modules under `cbg/` declare `package cbg;` and are imported by module name:
 | Math | `import "Math";` | `Pi`, `E`, `Tau`; `abs`, `min`, `max`, `clamp`, `gcd`; `pow`, `sqrt`, `exp`, `log`; trigonometric and hyperbolic functions; rounding and sign functions |
 | Random | `import "Random";` | MT19937; `seed`, `seedRandom`, `getState`, `setState`; `randint`, `randrange`, `randbelow`, `choice`, `sample`, `shuffled`; distributions such as `uniform`, `normalvariate`, `gauss`, `expovariate`, and `betavariate` |
 | Time | `import "Time";` | `time`, `timeNs`, `monotonic`, `perfCounter`, `processTime`, `sleep`; `clockGetTime`; `gmtime`, `localtime`, `mktime`, `timegm`; `strftime`, `strptime`, `ctime`, `asctime`; timezone information |
+| Tk | `import "Tk";` | Tcl/Tk 8.6 wrapper: `available`, `init`, `eval`, `result`, `error`, `getVar`, `setVar`, `pump`, `mainLoop`, `close`, `window`, `widget`, `after` |
 | Algorithms | `import "Algorithms";` | `swap`, `sort`, `order`, `popcount`, `clz`, `ctz`, `bitWidth`, `rotl`, `rotr`; `Deque`, `Stack`, `Queue`, `PriorityQueue`, `BitSet`, `Set` / `MultiSet`, `Map` / `MultiMap`, and their `Unordered*` variants |
 | Algorithms/BigInt | `import "Algorithms/BigInt";` | Arbitrary-precision integers: `of`, `parse`, `add`, `subtract`, `multiply`, `negate`, `compareTo`, `toString` |
 | Algorithms/DSU | `import "Algorithms/DSU";` | Disjoint-set union: `add`, `find`, `unite`, `same`, `sizeOf`, `elementsOf` |
@@ -521,6 +560,7 @@ Cabbagelang/
 ├─ config.ini               Runtime configuration (currently only selects the language file)
 ├─ Makefile                 POSIX build
 ├─ Makefile.win             Windows build
+├─ install.sh               Linux installer used by Setup
 ├─ docs/                    Design docs (placeholder)
 └─ LICENSE                  MIT
 ```
