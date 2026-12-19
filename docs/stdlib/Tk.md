@@ -27,7 +27,7 @@ export TK_LIBRARY=/usr/lib/tk8.6
 
 `available()` reports whether the Tcl library can be loaded and an interpreter created; it never throws. `init()` additionally runs `Tcl_Init` and `package require Tk`, and on failure leaves the diagnostic in `error()`.
 
-**Hint: `-dynamic` must be enabled while using this library.**
+**Hint: `--dynamic` must be enabled while using this library.**
 
 ## API
 
